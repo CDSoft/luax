@@ -30,22 +30,22 @@ TMP=$ROOT/.cache/update
 mkdir -p "$TMP"
 
 MODS=(
-    lua         5.5.1
-    complex     102
-    imath       108
-    qmath       111
-    mathx       101
-    lpeg        1.1.0
-    argparse    master
-    serpent     master
-    cbor        ""
-    linenoise   master
-    dkjson      2.11
-    toml        1.0.0
-    yaml        master
-    luasocket   3.1.0
-    lz4         release
-    lzlib       1.16
+    lua         5.5.1           # https://www.lua.org/ftp/
+    complex     102             # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/
+    imath       108             # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/
+    qmath       111             # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/
+    mathx       101             # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/
+    lpeg        1.1.0           # https://www.inf.puc-rio.br/~roberto/lpeg/#download
+    argparse    master          # https://github.com/luarocks/argparse
+    serpent     master          # https://github.com/pkulchenko/serpent
+    cbor        ""              # https://code.zash.se/lua-cbor/
+    linenoise   master          # https://github.com/antirez/linenoise
+    dkjson      2.11            # http://dkolf.de/dkjson-lua/
+    toml        1.0.0           # https://github.com/FourierTransformer/tinytoml
+    yaml        master          # https://github.com/zepinglee/lua-tinyyaml
+    luasocket   3.1.0           # https://lunarmodules.github.io/luasocket/index.html#download
+    lz4         release         # https://github.com/lz4/lz4
+    lzlib       1.16            # https://download.savannah.nongnu.org/releases/lzip/lzlib/
 )
 
 found()
