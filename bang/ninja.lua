@@ -34,16 +34,20 @@ local luax_version = require "luax-version"
 
 local tostring = tostring
 local type = type
+local rawget, rawset = rawget, rawset
 
 local words = string.words
 
 local clone = F.clone
 local difference = F.difference
+local filter = F.filter
 local filterk = F.filterk
 local foreach = F.foreach
 local foreachk = F.foreachk
 local keys = F.keys
 local map = F.map
+local map2t = F.map2t
+local merge = F.merge
 local restrict_keys = F.restrict_keys
 local unwords = F.unwords
 local values = F.values
@@ -180,7 +184,7 @@ function ninja_required_version(required_version)
     end
 end
 
-local rule_variables = F{
+local rule_variables = {
     "description",
     "command",
     "in",
@@ -197,15 +201,14 @@ local rule_variables = F{
     "rspfile_content",
 }
 
-local build_special_bang_variables = F{
+local build_special_bang_variables = {
     "implicit_in",
     "implicit_out",
     "order_only_deps",
     "validations",
 }
 
-local is_build_special_bang_variable = build_special_bang_variables
-    : map2t(function(name) return name, true end)
+local is_build_special_bang_variable = map2t(function(name) return name, true end, build_special_bang_variables) : plain()
 
 local rules = {
 --  "rule_name" = {
@@ -238,14 +241,14 @@ function rule(name)
         emit("rule "..name.."\n")
 
         -- list of variables belonging to the rule definition
-        rule_variables : foreach(function(varname)
-            local value = opt[varname]
+        foreach(rule_variables, function(varname)
+            local value = rawget(opt, varname)
             if value ~= nil then emit("  "..varname.." = "..stringify(value).."\n") end
         end)
 
         -- list of variables belonging to the associated build statements
-        build_special_bang_variables : foreach(function(varname)
-            rules[name].inherited_variables[varname] = opt[varname]
+        foreach(build_special_bang_variables, function(varname)
+            rules[name].inherited_variables[varname] = rawget(opt, varname)
         end)
 
         -- other variables are unknown
@@ -294,7 +297,7 @@ function build.files(predicate)
         ["nil"]      = function(_, rule)    return rule ~= "phony" end,
         [F.Nil]      = function() log.error("build.files expects a string or a function") end,
     }
-    return F.filterk(p, builds) : keys()
+    return filterk(p, builds) : keys()
 end
 
 function build.new(...)
@@ -342,7 +345,7 @@ function build_mt.__call(_, outputs)
         local rule_opt = rules[rule_name].inherited_variables
 
         -- merge both variable sets
-        local opt = clone(rule_opt)
+        local opt = clone(rule_opt):plain()
         foreachk(build_opt, function(varname, value)
             opt[varname] = opt[varname]~=nil and {opt[varname], value} or value
         end)
@@ -359,7 +362,7 @@ function build_mt.__call(_, outputs)
         )
 
         foreachk(opt, function(varname, value)
-            if not is_build_special_bang_variable[varname] then
+            if is_build_special_bang_variable[varname] == nil then
                 emit("  "..varname.." = "..stringify(value).."\n")
             end
         end)
@@ -382,7 +385,7 @@ end
 
 _G.build = setmetatable(build, build_mt)
 
-local pool_variables = F{
+local pool_variables = {
     "depth",
 }
 
@@ -396,7 +399,7 @@ function pool(name)
         pools[name] = true
         emit("pool "..name.."\n")
         foreach(pool_variables, function(varname)
-            local value = opt[varname]
+            local value = rawget(opt, varname)
             if value ~= nil then emit("  "..varname.." = "..stringify(value).."\n") end
         end)
         local unknown_variables = difference(keys(opt), pool_variables)
@@ -465,8 +468,8 @@ function generator(flags)
 
     for k, v in pairs(flags) do
         if k == "implicit_in" or k == "implicit_out" then
-            gen_flags[k] = {gen_flags[k] or {}, v}
-        elseif gen_flags[k] == nil then
+            gen_flags[k] = {rawget(gen_flags, k) or {}, v}
+        elseif rawget(gen_flags, k) == nil then
             gen_flags[k] = v
         else
             log.error("generator: ", k, ": multiple flag definition")
@@ -507,7 +510,7 @@ local function generator_rule(args)
         local dir = ".git"
         if fs.is_file(dir) then dir = (fs.read(dir) or "") : match "gitdir:%s*(.*)" end
         if dir and fs.is_dir(dir) then
-            files = F.filter(fs.stat, { dir/"refs"/"tags" })
+            files = filter(fs.stat, { dir/"refs"/"tags" })
         end
         return files
     end)()
@@ -527,7 +530,7 @@ local function generator_rule(args)
 
     gen_flags.pool = gen_flags.pool or "console"
 
-    build(args.output) (F.merge{
+    build(args.output) (merge{
         { ["$no_default"] = true },
         { bang, args.input },
         gen_flags,

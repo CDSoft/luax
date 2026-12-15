@@ -98,6 +98,7 @@ local o2 = build "foo2.o" {"cc", {"foo2.c", "foo.h"},
     implicit_out = {"a.log", "b.log"},
     order_only_deps = {"x.dat"},
     myvar = "myval",
+    size = 42, -- size is a F metamethod but it shall not prevent size to be stored as a regular field
 }
 
 comment("o1 = "..F.show(o1))
