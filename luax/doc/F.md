@@ -26,6 +26,26 @@ t:mapk(func)    -- fails because mapk is a field of t
 t"mapk"(func)   -- works and is equivalent to F.mapk(func, t)
 ```
 
+F-tables are regular Lua tables with a specific metatable.
+It provides two methods `get` and `set` to bypass the F metatable and directly access the underlying Lua table.
+
+E.g.:
+
+```lua
+t = F{foo = 12, bar = 42}
+
+t:get("foo")        -- returns 12
+t:set("bar", 43)    -- update t.bar
+t:get("map")        -- returns nil
+t["map"]            -- is the map method
+```
+
+And `plain` to remove the F metatable:
+
+```lua
+t:plain()           -- t without the metatable
+```
+
 ## Standard types, and related functions
 
 ### Operators

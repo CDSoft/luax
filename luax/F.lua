@@ -66,7 +66,7 @@ local getmetatable, setmetatable = getmetatable, setmetatable
 local ipairs, pairs, next = ipairs, pairs, next
 local load = load
 local pcall = pcall
-local rawequal, rawset = rawequal, rawset
+local rawequal, rawget, rawset = rawequal, rawget, rawset
 local select = select
 local tostring = tostring
 local type = type
@@ -118,6 +118,33 @@ function mt.__call(self, name)
     return function(...) return method(self, ...) end
 end
 
+--[[@@@
+F-tables are regular Lua tables with a specific metatable.
+It provides two methods `get` and `set` to bypass the F metatable and directly access the underlying Lua table.
+
+E.g.:
+
+```lua
+t = F{foo = 12, bar = 42}
+
+t:get("foo")        -- returns 12
+t:set("bar", 43)    -- update t.bar
+t:get("map")        -- returns nil
+t["map"]            -- is the map method
+```
+
+And `plain` to remove the F metatable:
+
+```lua
+t:plain()           -- t without the metatable
+```
+
+@@@]]
+
+function mt.__index:get(k) return rawget(self, k) end
+function mt.__index:set(k, v) return rawset(self, k, v) end
+function mt.__index:plain() return setmetatable(self, nil) end
+
 local F_clone
 local F_concat, F_merge
 local F_pairs
@@ -164,7 +191,7 @@ local function universal_eq(a, b)
         local ks = F_keys(F_merge{a, b})
         for i = 1, #ks do
             local k = ks[i]
-            if not universal_eq(a[k], b[k]) then return false end
+            if not universal_eq(rawget(a, k), rawget(b, k)) then return false end
         end
         return true
     end
@@ -179,7 +206,7 @@ local function universal_ne(a, b)
         local ks = F_keys(F_merge{a, b})
         for i = 1, #ks do
             local k = ks[i]
-            if universal_ne(a[k], b[k]) then return true end
+            if universal_ne(rawget(a, k), rawget(b, k)) then return true end
         end
         return false
     end
@@ -195,8 +222,8 @@ local function universal_comp(a, b)
         local ks = F_keys(F_merge{a, b})
         for i = 1, #ks do
             local k = ks[i]
-            local ak = a[k]
-            local bk = b[k]
+            local ak = rawget(a, k)
+            local bk = rawget(b, k)
             local order = universal_comp(ak, bk)
             if order ~= 0 then return order end
         end
@@ -432,9 +459,9 @@ F.case(x) {
 
 function F.case(val)
     return function(cases)
-        local x = cases[val]
+        local x = rawget(cases, val)
         if x ~= nil then return x end
-        return cases[Nil]
+        return rawget(cases, Nil)
     end
 end
 
@@ -1460,7 +1487,7 @@ F_pairs = function(t, comp_lt)
     return function()
         i = i+1
         local k = ks[i]
-        return k, t[k]
+        return k, rawget(t, k)
     end
 end
 F.pairs = F_pairs
@@ -1491,7 +1518,7 @@ mt.__index.keys = F_keys
 function F.values(t, comp_lt)
     local ks = F_keys(t, comp_lt)
     local vs = t_create(#ks)
-    for i = 1, #ks do vs[i] = t[ks[i]] end
+    for i = 1, #ks do vs[i] = rawget(t, ks[i]) end
     return setmetatable(vs, mt)
 end
 mt.__index.values = F.values
@@ -1501,7 +1528,7 @@ function F.items(t, comp_lt)
     local kvs = t_create(#ks)
     for i = 1, #ks do
         local k = ks[i]
-        kvs[i] = setmetatable({k, t[k]}, mt) end
+        kvs[i] = setmetatable({k, rawget(t, k)}, mt) end
     return setmetatable(kvs, mt)
 end
 mt.__index.items = F.items
@@ -1973,7 +2000,7 @@ t1:is_submap_of(t2)
 
 function F.is_submap_of(t1, t2)
     for k, _ in pairs(t1) do
-        if t2[k] == nil then return false end
+        if rawget(t2, k) == nil then return false end
     end
     return true
 end
@@ -1989,7 +2016,7 @@ t1:map_contains(t2)
 
 function F.map_contains(t1, t2)
     for k, _ in pairs(t2) do
-        if t1[k] == nil then return false end
+        if rawget(t1, k) == nil then return false end
     end
     return true
 end
@@ -2005,10 +2032,10 @@ t1:is_proper_submap_of(t2)
 
 function F.is_proper_submap_of(t1, t2)
     for k, _ in pairs(t1) do
-        if t2[k] == nil then return false end
+        if rawget(t2, k) == nil then return false end
     end
     for k, _ in pairs(t2) do
-        if t1[k] == nil then return true end
+        if rawget(t1, k) == nil then return true end
     end
     return false
 end
@@ -2024,10 +2051,10 @@ t1:map_strictly_contains(t2)
 
 function F.map_strictly_contains(t1, t2)
     for k, _ in pairs(t2) do
-        if t1[k] == nil then return false end
+        if rawget(t1, k) == nil then return false end
     end
     for k, _ in pairs(t1) do
-        if t2[k] == nil then return true end
+        if rawget(t2, k) == nil then return true end
     end
     return false
 end
@@ -2248,7 +2275,7 @@ local function F_filter2t(p, xs)
     for i = 1, #xs do
         local v = xs[i]
         local k = p(v)
-        if k~=nil then rawset(t, k, v) end
+        if k~=nil then t[k] = v end
     end
     return setmetatable(t, mt)
 end
@@ -2273,7 +2300,7 @@ local function F_filteri2t(p, xs)
     for i = 1, #xs do
         local v = xs[i]
         local k = p(i, v)
-        if k~=nil then rawset(t, k, v) end
+        if k~=nil then t[k] = v end
     end
     return setmetatable(t, mt)
 end
@@ -2379,7 +2406,7 @@ t:restrict_keys(ks)
 
 function F.restrict_keys(t, ks)
     local kset = F_from_set(F_const(true), ks)
-    local function p(k, _) return kset[k] end
+    local function p(k, _) return rawget(kset, k) ~= nil end
     return F_filterk(p, t)
 end
 mt.__index.restrict_keys = F.restrict_keys
@@ -2394,7 +2421,7 @@ t:without_keys(ks)
 
 function F.without_keys(t, ks)
     local kset = F_from_set(F_const(true), ks)
-    local function p(k, _) return not kset[k] end
+    local function p(k, _) return rawget(kset, k) == nil end
     return F_filterk(p, t)
 end
 mt.__index.without_keys = F.without_keys
@@ -2663,7 +2690,7 @@ local function F_map2t(f, xs)
     local t = {}
     for i = 1, #xs do
         local k, v = f(xs[i])
-        if k~=nil then rawset(t, k, v) end
+        if k~=nil then t[k] = v end
     end
     return setmetatable(t, mt)
 end
@@ -2688,7 +2715,7 @@ local function F_mapi2t(f, xs)
     local t = {}
     for i = 1, #xs do
         local k, v = f(i, xs[i])
-        if k~=nil then rawset(t, k, v) end
+        if k~=nil then t[k] = v end
     end
     return setmetatable(t, mt)
 end
@@ -2830,7 +2857,7 @@ t:update(f, k)
 do
 
 local function F_update(f, k, t)
-    t[k] = f(t[k])
+    t[k] = f(rawget(t, k))
     return t
 end
 F.update = F_update
@@ -2851,7 +2878,7 @@ t:updatek(f, k)
 do
 
 local function F_updatek(f, k, t)
-    t[k] = f(k, t[k])
+    t[k] = f(k, rawget(t, k))
     return t
 end
 F.updatek = F_updatek
@@ -3492,11 +3519,11 @@ local function F_merge_with(f, ts)
     local u = {}
     for i = 1, #ts do
         for k, v in pairs(ts[i]) do
-            local uk = u[k]
+            local uk = rawget(u, k)
             if uk == nil then
                 u[k] = v
             else
-                u[k] = f(u[k], v)
+                u[k] = f(uk, v)
             end
         end
     end
@@ -3526,11 +3553,11 @@ local function F_merge_with_key(f, ts)
     local u = {}
     for i = 1, #ts do
         for k, v in pairs(ts[i]) do
-            local uk = u[k]
+            local uk = rawget(u, k)
             if uk == nil then
                 u[k] = v
             else
-                u[k] = f(k, u[k], v)
+                u[k] = f(k, uk, v)
             end
         end
     end
@@ -3554,7 +3581,7 @@ t1:table_difference(t2)
 
 function F.table_difference(t1, t2)
     local t = {}
-    for k, v in pairs(t1) do if t2[k] == nil then t[k] = v end end
+    for k, v in pairs(t1) do if rawget(t2, k) == nil then t[k] = v end end
     return setmetatable(t, mt)
 end
 mt.__index.table_difference = F.table_difference
@@ -3572,7 +3599,7 @@ do
 local function F_table_difference_with(f, t1, t2)
     local t = {}
     for k, v1 in pairs(t1) do
-        local v2 = t2[k]
+        local v2 = rawget(t2, k)
         if v2 == nil then
             t[k] = v1
         else
@@ -3599,7 +3626,7 @@ do
 local function F_table_difference_with_key(f, t1, t2)
     local t = {}
     for k, v1 in pairs(t1) do
-        local v2 = t2[k]
+        local v2 = rawget(t2, k)
         if v2 == nil then
             t[k] = v1
         else
@@ -3623,7 +3650,7 @@ t1:table_intersection(t2)
 
 function F.table_intersection(t1, t2)
     local t = {}
-    for k, v in pairs(t1) do if t2[k] ~= nil then t[k] = v end end
+    for k, v in pairs(t1) do if rawget(t2, k) ~= nil then t[k] = v end end
     return setmetatable(t, mt)
 end
 mt.__index.table_intersection = F.table_intersection
@@ -3641,7 +3668,7 @@ do
 local function F_table_intersection_with(f, t1, t2)
     local t = {}
     for k, v1 in pairs(t1) do
-        local v2 = t2[k]
+        local v2 = rawget(t2, k)
         if v2 ~= nil then
             t[k] = f(v1, v2)
         end
@@ -3666,7 +3693,7 @@ do
 local function F_table_intersection_with_key(f, t1, t2)
     local t = {}
     for k, v1 in pairs(t1) do
-        local v2 = t2[k]
+        local v2 = rawget(t2, k)
         if v2 ~= nil then
             t[k] = f(k, v1, v2)
         end
@@ -3687,7 +3714,7 @@ t1:disjoint(t2)
 @@@]]
 
 function F.disjoint(t1, t2)
-    for k, _ in pairs(t1) do if t2[k] ~= nil then return false end end
+    for k, _ in pairs(t1) do if rawget(t2, k) ~= nil then return false end end
     return true
 end
 mt.__index.disjoint = F.disjoint
@@ -3703,7 +3730,7 @@ t1:table_compose(t2)
 function F.table_compose(t1, t2)
     local t = {}
     for k2, v2 in pairs(t2) do
-        local v1 = t1[v2]
+        local v1 = rawget(t1, v2)
         t[k2] = v1
     end
     return setmetatable(t, mt)
@@ -3744,12 +3771,12 @@ local function F_patch(t1, t2)
     local t = {}
     -- patch fields from t1 with values from t2
     for k, v1 in pairs(t1) do
-        local v2 = t2[k]
+        local v2 = rawget(t2, k)
         t[k] = F_patch(v1, v2)
     end
     -- add new values from t2
     for k, v2 in pairs(t2) do
-        local v1 = t1[k]
+        local v1 = rawget(t1, k)
         if v1 == nil then
             t[k] = v2
         end
