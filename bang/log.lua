@@ -34,17 +34,17 @@ function log.config(args)
 end
 
 function log.error(...)
-    io.stderr:write(F.flatten{where(), "ERROR: ", {...}, "\n"}:unpack())
+    io.stderr:write(F{where(), "ERROR: ", {...}, "\n"}:flatten():unpack())
     os.exit(1)
 end
 
 function log.warning(...)
-    io.stderr:write(F.flatten{where(), "WARNING: ", {...}, "\n"}:unpack())
+    io.stderr:write(F{where(), "WARNING: ", {...}, "\n"}:flatten():unpack())
 end
 
 function log.info(...)
     if not quiet then
-        io.stdout:write(F.flatten{{...}, "\n"}:unpack())
+        io.stdout:write(F{{...}, "\n"}:flatten():unpack())
     end
 end
 

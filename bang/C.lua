@@ -52,7 +52,7 @@ local function split_hybrid_table(t)
     local function is_numeric_key(k)
         return math.type(k) == "integer"
     end
-    return F.table_partition_with_key(is_numeric_key, t)
+    return F.table_partition_with_key(t, is_numeric_key)
 end
 
 local rules = setmetatable({}, {
@@ -94,7 +94,7 @@ local function compile(self, output)
     return function(inputs)
         local input_list, input_vars = split_hybrid_table(inputs)
         output = set_ext(output, self.o_ext)
-        local validations = F.flatten{self.cvalid}:map(function(valid)
+        local validations = F.map(F.flatten(self.cvalid), function(valid)
             local valid_output = output.."-"..(valid.name or valid)..".check"
             if valid.name then
                 return valid(valid_output) { inputs }
@@ -116,8 +116,8 @@ local function static_lib(self, output)
         local input_list, input_vars = split_hybrid_table(inputs)
         output = set_ext(output, self.a_ext)
         return build(output) { ar,
-            F.flatten(input_list):map(function(input)
-                if F.elem(input:ext(), self.c_exts) then
+            F.map(F.flatten(input_list), function(input)
+                if F.elem(self.c_exts, input:ext()) then
                     return self:compile(tmp(self.builddir, output, input)..self.o_ext) (F.merge{
                         { input },
                         input_vars,
@@ -136,8 +136,8 @@ local function dynamic_lib(self, output)
         local input_list, input_vars = split_hybrid_table(inputs)
         output = set_ext(output, self.so_ext)
         return build(output) { so,
-            F.flatten(input_list):map(function(input)
-                if F.elem(input:ext(), self.c_exts) then
+            F.map(F.flatten(input_list), function(input)
+                if F.elem(self.c_exts, input:ext()) then
                     return self:compile(tmp(self.builddir, output, input)..self.o_ext) (F.merge{
                         { input },
                         input_vars,
@@ -156,8 +156,8 @@ local function executable(self, output)
         local input_list, input_vars = split_hybrid_table(inputs)
         output = set_ext(output, self.exe_ext)
         return build(output) { ld,
-            F.flatten(input_list):map(function(input)
-                if F.elem(input:ext(), self.c_exts) then
+            F.map(F.flatten(input_list), function(input)
+                if F.elem(self.c_exts, input:ext()) then
                     return self:compile(tmp(self.builddir, output, input)..self.o_ext) (F.merge{
                         { input },
                         input_vars,
@@ -222,7 +222,7 @@ local clangpp = cpp : new "clangpp" : set "cc" "clang++" : set "so" "clang++" : 
 
 local zigcc   = cc  : new "zigcc"   : set "cc" "zig cc"  : set "ar" "zig ar" : set "so" "zig cc"  : set "ld" "zig cc"
 local zigcpp  = cpp : new "zigcpp"  : set "cc" "zig c++" : set "ar" "zig ar" : set "so" "zig c++" : set "ld" "zig c++"
-require "luax-targets" : foreach(function(target)
+F.foreach(require "luax-targets", function(target)
     local zig_target = {"-target", F{target.arch, target.os, target.libc}:str"-"}
     local function add_target(compiler)
         return compiler : add "cc" (zig_target) : add "so" (zig_target) : add "ld" (zig_target) : set "so_ext" (target.so) : set "exe_ext" (target.exe)
@@ -238,7 +238,7 @@ local function compile_flags(flags)
         compile_flags_file = file(bang.output:dirname()/"compile_flags.txt")
     end
     local flag_list = type(flags) == "string" and {flags} or flatten(flags)
-    compile_flags_file((vars%flag_list) : unlines())
+    compile_flags_file(F.unlines(vars%flag_list))
     return flags
 end
 

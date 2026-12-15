@@ -805,7 +805,7 @@ function prng_mt.__index:shuffle(xs)
         local j = self:int(i, #ys)
         ys[i], ys[j] = ys[j], ys[i]
     end
-    return F(ys)
+    return ys
 end
 
 function crypt.shuffle(xs)
@@ -814,7 +814,7 @@ function crypt.shuffle(xs)
         local j = crypt.int(i, #ys)
         ys[i], ys[j] = ys[j], ys[i]
     end
-    return F(ys)
+    return ys
 end
 
 --[[------------------------------------------------------------------------@@@

@@ -194,7 +194,7 @@ local function cmd_run()
             local trace = debug.traceback():lines()
             colorize(io.stderr)
             io.stderr:write(term.color.red("luax: "..msgtostr(message)), "\n")
-            io.stderr:write(trace:take(#trace - initial_stack_size):unlines())
+            io.stderr:write(F.unlines(F.take(trace, #trace - initial_stack_size)))
         end
         return xpcall(f, traceback)
     end
@@ -203,7 +203,7 @@ local function cmd_run()
 
     local interactive = #arg == 0
     local run_stdin = false
-    local args = F{}
+    local args = {}
 
     local actions = {
         add = function(self, action) self[#self+1] = action end,
@@ -296,11 +296,11 @@ LuaX preloads the following modules with the `-e` option or before entering the 
 
 @@@]]
 
-        F"F crypt fs ps sh sys"
-            : words()
-            : foreach(function(name) _ENV[name] = require(name) end)
+        F.foreach(F.words("F crypt fs ps sh sys"), function(name)
+            _ENV[name] = require(name)
+        end)
 
-        local show_opt = F{}
+        local show_opt = {}
 
 --[[@@@
 ```lua
@@ -311,7 +311,7 @@ show(x)
 
         function _G.show(x, opt)
             if type(x) == "string" then return x end
-            return F.show(x, show_opt:patch(opt))
+            return F.show(x, F.patch(show_opt, opt))
         end
 
 --[[@@@
@@ -410,7 +410,7 @@ prints(x)
 
     local function show_res(res, show)
         show = show or F.show
-        return F.range(1, res.n):map(function(i) return show(res[i]) end)
+        return F.map(F.range(1, res.n), function(i) return show(res[i]) end)
     end
 
     do
@@ -435,7 +435,7 @@ prints(x)
                     local res = pack_res(luax_xpcall(chunk))
                     if not res.ok then os.exit(1) end
                     if res.n > 0 then
-                        print(show_res(res, show):unpack())
+                        print(F.unpack(show_res(res, show)))
                     end
                 end)
             elseif a == '-i' then
@@ -446,7 +446,7 @@ prints(x)
                 if lib == nil then wrong_arg(a) end
                 actions:add(function()
                     assert(lib)
-                    local modname, filename = lib:split("=", 1) : unpack()
+                    local modname, filename = F.unpack(lib:split("=", 1))
                     filename = filename or lib
                     local mod = require(filename)
                     if modname ~= "_" then
@@ -515,7 +515,7 @@ prints(x)
                 chunk, msg = load(comment_shebang(io.stdin:read "*a"))
             else
                 local function findscript(name)
-                    local candidates = F.nub({".", fs.dirname(arg[-1])} .. os.getenv"PATH":split(fs.path_sep))
+                    local candidates = F.nub(F.concat{{".", fs.dirname(arg[-1])}, os.getenv"PATH":split(fs.path_sep)})
                     for _, path in ipairs(candidates) do
                         local candidate = path/name
                         if fs.is_file(candidate) then
@@ -524,7 +524,7 @@ prints(x)
                         end
                     end
                     colorize(io.stderr)
-                    candidates : foreach(function(path)
+                    F.foreach(candidates, function(path)
                         io.stderr:write((term.color.red"    no file '%s' in '%s'"):format(name, path), "\n")
                     end)
                     os.exit(1)
@@ -541,7 +541,7 @@ prints(x)
             local res = pack_res(luax_xpcall(chunk))
             if not res.ok then os.exit(1) end
             if res.n > 0 then
-                print(show_res(res, show):unpack())
+                print(F.unpack(show_res(res, show)))
             end
         end
 
@@ -568,7 +568,7 @@ prints(x)
                 end
                 local res = pack_res(luax_xpcall(chunk))
                 if res.ok and res.n > 0 then
-                    print(show_res(res, show):unpack())
+                    print(F.unpack(show_res(res, show)))
                 end
                 return "done"
             end
@@ -635,21 +635,20 @@ local function cmd_compile()
 
     local magic = "LuaX"
 
-    local lua_interpreters = F{
+    local lua_interpreters = {
         { name="luax",   add_luax_runtime=false },
         { name="lua",    add_luax_runtime=true  },
         { name="pandoc", add_luax_runtime=true  },
     }
 
     local function last_line(s)
-        return s
-        : lines()
+        return F(s : lines())
         : drop_while_end(F.compose{string.null, string.trim})
         : last() or ""
     end
 
     local function mlstr(s)
-        local n = (s:matches"](=*)]":map(F.op.len):maximum() or -1) + 1
+        local n = (F(s:matches"](=*)]"):map(F.op.len):maximum() or -1) + 1
         local eqs = ("="):rep(n)
         return F.str{"[", eqs, "[", s, "]", eqs, "]"}
     end
@@ -658,12 +657,11 @@ local function cmd_compile()
         ["'"]  = "\\'",     -- ' must be escaped as it is embeded in single quoted strings
         ["\\"] = "\\\\",    -- \ must be escaped to avoid confusion with escaped chars
     }
-    F.flatten{
+    F.foreach(F.flatten{
         F.range(0, 31),     -- non printable control chars
         F.range(48, 57),    -- 0..9 must be escaped to avoid confusion decimal escape codes
         F.range(128, 255)   -- non 7-bit ASCII codes are also not printable
-    }
-    : foreach(function(b) esc[char(b)] = format("\\%d", b) end)
+    }, function(b) esc[char(b)] = format("\\%d", b) end)
 
     local function escape(s)
         return format("'%s'", s:gsub(".", esc))
@@ -681,7 +679,7 @@ local function cmd_compile()
 
     local function minify(s)
         local find, sub, gsub = string.find, string.sub, string.gsub
-        local t = F{}
+        local t = {}
         local function emit(x) t[#t+1] = x end
         local eof = #s+1
         local i = 1
@@ -738,7 +736,7 @@ local function cmd_compile()
             i = i+1
             ::continue::
         end
-        return t:str()
+        return F.str(t)
     end
 
     local luax_exe = find_exe(arg[0]):realpath()
@@ -764,8 +762,8 @@ local function cmd_compile()
     end)()
 
     local function find_main(scripts)
-        local explicit_main = F{}
-        local implicit_main = F{}
+        local explicit_main = {}
+        local implicit_main = {}
         for i = 1, #scripts do
             local script = scripts[i]
             if script.is_main then
@@ -775,12 +773,12 @@ local function cmd_compile()
             end
         end
         local main_script = nil
-        if #explicit_main > 1      then error("Too many main scripts: "..explicit_main:map(F.partial(F.nth, "path")):str", ")
+        if #explicit_main > 1      then error("Too many main scripts: "..F(explicit_main):map(F.partial(F.nth, "path")):str", ")
         elseif #explicit_main == 1 then main_script = explicit_main[1]
-        elseif #implicit_main > 1  then error("Too many main scripts: "..implicit_main:map(F.partial(F.nth, "path")):str", ")
+        elseif #implicit_main > 1  then error("Too many main scripts: "..F(implicit_main):map(F.partial(F.nth, "path")):str", ")
         elseif #implicit_main == 1 then main_script = implicit_main[1]
         end
-        return main_script, scripts:filter(function(script) return script ~= main_script end)
+        return main_script, F.filter(scripts, function(script) return script ~= main_script end)
     end
 
     local function make_key(code, opt)
@@ -788,8 +786,7 @@ local function cmd_compile()
     end
 
     local function compact(s)
-        return s
-            : lines()
+        return F(s : lines())
             : map(string.trim)
             : filter(function(l) return #l>0 end)
             : str";"
@@ -824,7 +821,7 @@ local function cmd_compile()
                 for i=1,#b do r=r*a+c x[i]=ch(bt(b,i)~((r>>33)&0xff))end
                 return l(tc(x))()
             ]===])
-            code = compile_bytecode(code, opt, F.take(1, names))
+            code = compile_bytecode(code, opt, F.take(names, 1))
         end
         return code
     end
@@ -856,7 +853,7 @@ local function cmd_compile()
                 return l($(uc)($(b)))()
             ]===])
         end
-        code = compile_bytecode(code, opt, F.take(1, names))
+        code = compile_bytecode(code, opt, F.take(names, 1))
 
         return code
     end
@@ -873,14 +870,14 @@ local function cmd_compile()
 
     local function bundle(opt)
 
-        local scripts = F{}
+        local scripts = {}
 
         local function load_script(script, content, patch)
             content = content or assert(fs.read_bin(script))
             local ext = fs.ext(script)
             local module
             if ext == ".lua" then
-                module = F {
+                module = {
                     path      = script,
                     content   = minify(comment_shebang(content)),
                     is_main   = content:match("@".."MAIN") and true,
@@ -894,7 +891,7 @@ local function cmd_compile()
                 -- file embeded as a Lua module returning the content of the file
                 if content:match"^[%g%s]*$" and #content:lines() <= 1 then content = content:trim() end
                 local safe_content = qstr(content)
-                module = F {
+                module = {
                     path      = script,
                     content   = "return "..safe_content,
                     is_main   = nil,
@@ -905,7 +902,7 @@ local function cmd_compile()
                     maybe_lib = nil,
                 }
             end
-            if patch then module = module:patch(patch) end
+            if patch then module = F.patch(module, patch) end
             scripts[#scripts+1] = module
         end
 
@@ -933,7 +930,7 @@ local function cmd_compile()
                 luax   = "luax",
             }
             local shebang = interpreter[opt.target] and "#!/usr/bin/env -S "..interpreter[opt.target].." --" or {}
-            local out = F{
+            local out = { ---@type table|string
                 "",
                 "-- Generated with LuaX",
                 ("-- %s"):format(luax_version.copyright),
@@ -991,9 +988,9 @@ local function cmd_compile()
                 end
             end
             local obfuscate = opt.target:match "^luax" and obfuscate_luax or obfuscate_lua
-            out = obfuscate(out:flatten():unlines(), opt, {product_name})
+            out = obfuscate(F(out):flatten():unlines(), opt, {product_name})
             local is_executable = main_script and not main_script.is_lib
-            return F{
+            return {
                 output = F{shebang, out}:flatten():unlines(),
                 perms = (is_executable and fs.aX or 0) | fs.aR | fs.uW,
             }
@@ -1010,7 +1007,7 @@ local function cmd_compile()
             windows = "LOCALAPPDATA",
             [F.Nil] = "HOME",
         })
-        lua_interpreters:foreach(function(interpreter)
+        F.foreach(lua_interpreters, function(interpreter)
             local name = interpreter.name
             local path = (name..sys.exe):findpath()
             print(("%-22s%s%s"):format(
@@ -1026,7 +1023,7 @@ local function cmd_compile()
             "native",
             libluax:gsub("^"..home, "~"),
             native and "" or term.color.red" [NOT FOUND]"))
-        targets:foreach(function(target)
+        F.foreach(targets, function(target)
             local loader = libluax_xyz.loader["luax-loader-"..target.name..target.exe]
             print(("%-22s%s%s"):format(
                 target.name,
@@ -1039,7 +1036,7 @@ local function cmd_compile()
 
     -- Read options
 
-    local inputs = F{}
+    local inputs = {}
     local output = nil
     local target = nil
     local quiet = false
@@ -1186,7 +1183,7 @@ local function cmd_compile()
         print_size(current_output)
     end
 
-    local interpreter = lua_interpreters:find(function(t)
+    local interpreter = F.find(lua_interpreters, function(t)
         return t.name == (target or "luax")
     end)
 
@@ -1196,7 +1193,7 @@ local function cmd_compile()
 
     else
 
-        local target_definition = targets:find(function(t)
+        local target_definition = F.find(targets, function(t)
             return t.name == (target=="native" and sys.name or target)
         end)
 
@@ -1226,11 +1223,11 @@ local function cmd_env()
         local function update(lua_var, var_name, separator, new_path)
             return F{
                 "export ", var_name, "=\"",
-                F.flatten {
+                F{
                     new_path,
                     lua_var : split(separator),
                     (os.getenv(var_name) or "") : split(separator),
-                } : nub() : str(separator),
+                } : flatten() : nub() : str(separator),
                 "\";",
             } : str()
         end
@@ -1272,7 +1269,7 @@ local function cmd_env()
                     : gsub('\n', '\\n')
                     : gsub('\r', '\\r')
                 p = p : gsub("[^%w]", "_")
-                script[#script+1] = F{"export ", p:upper(), '="', s, '";'}:str()
+                script[#script+1] = F.str{"export ", p:upper(), '="', s, '";'}
             end
         end
         F.foreach(scripts, F.compose{dump, read})
@@ -1305,7 +1302,7 @@ local function cmd_postinstall()
 
     local patterns = {"luax", "libluax", "bang", "ypp"}
 
-    local compiled_files = F{
+    local compiled_files = {
         "bin"/"luax"..sys.exe,
         "bin"/"bang"..sys.exe,
         "bin"/"ypp"..sys.exe,
@@ -1321,7 +1318,7 @@ local function cmd_postinstall()
         "lib"/"libluax.lua",
         "lib"/"libluax.xyz",
     }
-    local expected_dirs = expected_files : map(fs.dirname) : nub()
+    local expected_dirs = F.nub(F.map(expected_files, fs.dirname))
 
     local force = false
     local interactive = term.isatty(0) and term.isatty(1)
@@ -1343,16 +1340,16 @@ local function cmd_postinstall()
     local prefix = assert(exe):dirname():dirname():realpath()
     local bin = prefix/"bin"
     local lib = prefix/"lib"
-    local new_files = expected_files : map(function(file) return prefix/file end)
-    local new_dirs = expected_dirs : map(function(dir) return prefix/dir end)
-    compiled_files = compiled_files : map(function(file) return prefix/file end)
+    local new_files = F.map(expected_files, function(file) return prefix/file end)
+    local new_dirs = F.map(expected_dirs, function(dir) return prefix/dir end)
+    compiled_files = F.map(compiled_files, function(file) return prefix/file end)
 
     local copyright = F.flatten{
         tostring(version),
         version.copyright : match "(Copyright.-%d+%-%d+)%s+(.-),%s+(.*)",
     }
     copyright[#copyright+1] = ("="):rep(copyright:map(F.op.len):maximum())
-    print(copyright : map(term.color.green) : unlines())
+    print(F(copyright) : map(term.color.green) : unlines())
 
     local function confirm(msg, ...)
         local prompt = string.format(msg, ...).."? [y/N]"
@@ -1366,7 +1363,7 @@ local function cmd_postinstall()
     -- Search for installed files
 
     local all_found = true
-    new_files : foreach(function(file)
+    F.foreach(new_files, function(file)
         local exists = fs.is_file(file)
         print((exists and found or not_found).." "..(exists and F.id or term.color.red)(file))
         all_found = all_found and exists
@@ -1376,7 +1373,7 @@ local function cmd_postinstall()
 
     -- Search for obsolete files
 
-    local obsolete_files = (fs.ls(bin/"**") .. fs.ls(lib/"**"))
+    local obsolete_files = F(fs.ls(bin/"**") .. fs.ls(lib/"**"))
         : filter(function(file)
             for _, pattern in ipairs(patterns) do
                 if file:basename():match("^"..pattern) then return true end
@@ -1387,10 +1384,11 @@ local function cmd_postinstall()
                and new_dirs:not_elem(file)
                and compiled_files:not_elem(file)
         end)
+        : unwrap()
 
     if #obsolete_files > 0 then
         print("")
-        obsolete_files : foreach(function(file)
+        F.foreach(obsolete_files, function(file)
             local rm = fs.is_dir(file) and fs.rmdir or fs.is_file(file) and fs.remove
             if not rm then return end -- may have been removed by a previous rmdir
             if force then

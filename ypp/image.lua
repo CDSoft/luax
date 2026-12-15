@@ -104,14 +104,15 @@ An optional table can be given before `source` to set some options:
         if engine[x] == engine[y] then return x < y end
         return engine[x] < engine[y]
     end
-    return F{
-        "Image engine | ypp function | Example",
-        "-------------|--------------|--------",
+    return F.concat {
+        {
+            "Image engine | ypp function | Example",
+            "-------------|--------------|--------",
+        },
+        F(image):keys():sort(cmp):map(function(x)
+            return ("[%s] | `%s` | `image.%s(source)`"):format(engine[x], x, x)
+        end) : unwrap(),
     }
-    ..
-    F.keys(image):sort(cmp):map(function(x)
-        return ("[%s] | `%s` | `image.%s(source)`"):format(engine[x], x, x)
-    end)
 ]===]
 
 Example:

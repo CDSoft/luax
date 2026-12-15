@@ -23,6 +23,10 @@
 
 local F = require "F"
 
+local filter_ne = F.filter_ne
+local flatten = F.flatten
+local Nil = F.Nil
+
 return function(xs)
-    return F.filter_ne(F.Nil, F.flatten(xs))
+    return filter_ne(flatten(xs), Nil)
 end

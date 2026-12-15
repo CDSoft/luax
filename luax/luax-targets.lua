@@ -25,8 +25,6 @@ https://codeberg.org/cdsoft/luax
 
 --@LIB
 
-local F = require "F"
-
 --[[ Target definitions:
 
 Field       Description                         Value
@@ -42,7 +40,7 @@ so          shared library file extension       .so on Linux, .dylib on MacOS, .
 
 --]]
 
-return F{
+return {
     -- 64-bit Linux
     {name="linux-x86_64",       machine="x86_64",  kernel="Linux",      os="linux",   arch="x86_64",  libc="gnu",  exe="",     so=".so"   },
     {name="linux-x86_64-musl",  machine="x86_64",  kernel="Linux",      os="linux",   arch="x86_64",  libc="musl", exe="",     so=".so"   },

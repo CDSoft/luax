@@ -28,7 +28,7 @@ local flatten = require "flatten"
 local ident = require "ident"
 
 local prefix = "~/.local"
-local targets = F{}
+local targets = {}
 
 local install = {}
 local mt = {__index={}}
@@ -39,16 +39,16 @@ end
 
 function mt.__call(_, name)
     return function(sources)
-        targets[#targets+1] = F{name=name, sources=sources}
+        targets[#targets+1] = {name=name, sources=sources}
     end
 end
 
 function mt.__index:default_target_needed()
-    return not targets:null()
+    return not F.null(targets)
 end
 
 function mt.__index:gen(install_rule, install_token)
-    if targets:null() then
+    if F.null(targets) then
         return
     end
 
@@ -76,7 +76,7 @@ function mt.__index:gen(install_rule, install_token)
         pool = "console",
     }
 
-    local rule_names = targets
+    local rule_names = F(targets)
     : sort(function(a, b) return a.name < b.name end)
     : group(function(a, b) return a.name == b.name end)
     : map(function(target_group)
@@ -84,18 +84,18 @@ function mt.__index:gen(install_rule, install_token)
         local rule_name = "install-"..ident(target_name)
         acc(install_token) {
             "# Files installed in "..target_name.."\n",
-            target_group
-                : map(function(target)
-                    local files = flatten{target.sources} : map(tostring) : unwords() : words()
-                    return files:map(function(file) return "#   "..(vars%file).."\n" end)
-                end),
+            F.map(target_group, function(target)
+                local files = F(flatten{target.sources}) : map(tostring) : unwords() : words()
+                return F.map(files, function(file) return "#   "..(vars%file).."\n" end)
+            end),
             "\n",
         }
-        return build(rule_name) { "install", target_group:map(function(target) return target.sources end),
+        return build(rule_name) { "install", F.map(target_group, function(target) return target.sources end),
             ["$no_default"] = true,
             destdir = destdir(target_name)
         }
     end)
+    : unwrap()
 
     phony "install" {
         ["$no_default"] = true,

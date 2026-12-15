@@ -51,7 +51,7 @@ local function print_warning(warning_function, tag)
     local warning = warning_function(tag)
     if warning then
         comment(warning)
-        print(warning:lines():map(red):unlines())
+        print(F(warning:lines()):map(red):unlines())
     end
 end
 

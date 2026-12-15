@@ -24,9 +24,9 @@
 local F = require "F"
 
 local product_name = ""
-local description = F{}
-local epilog = F{}
-local targets = F{}
+local description = {}
+local epilog = {}
+local targets = {}
 
 local help = {}
 local mt = {__index={}}
@@ -51,7 +51,7 @@ help.epilogue = help.epilog
 
 function help.target(name)
     return function(txt)
-        targets[#targets+1] = F{name=name, txt=i(txt)}
+        targets[#targets+1] = {name=name, txt=i(txt)}
     end
 end
 
@@ -60,7 +60,7 @@ function mt.__call(_, ...)
 end
 
 local function help_defined()
-    return not description:null() or not epilog:null() or not targets:null()
+    return not F.null(description) or not F.null(epilog) or not F.null(targets)
 end
 
 function mt.__index:default_target_needed()
@@ -70,11 +70,11 @@ end
 function mt.__index:gen(help_token)
     if not help_defined() then return end
 
-    if not targets:null() then
+    if not F.null(targets) then
         table.insert(targets, 1, {name="help", txt="show this help message"})
     end
 
-    local w = targets:map(function(t) return #t.name end):maximum()
+    local w = F(targets):map(function(t) return #t.name end):maximum()
     local function justify(s)
         return s..(" "):rep(w-#s)
     end
@@ -82,16 +82,16 @@ function mt.__index:gen(help_token)
     section "Help"
 
     local help_message = F{
-        description:null() and {} or description:unlines(),
+        F.null(description) and {} or F.unlines(description),
         "",
-        targets:null() and {} or {
+        F.null(targets) and {} or {
             "Targets:",
-            targets : map(function(target)
-                return F"  %s   %s":format(justify(target.name), target.txt)
+            F.map(targets, function(target)
+                return ("  %s   %s"):format(justify(target.name), target.txt)
             end)
         },
         "",
-        epilog:null() and {} or epilog:unlines(),
+        F.null(epilog) and {} or F.unlines(epilog),
     } : flatten()
       : unlines()
       : trim()
@@ -99,14 +99,14 @@ function mt.__index:gen(help_token)
       : lines()
 
     acc(help_token) {
-        help_message : map(F.compose{string.rtrim, F.prefix"# "}) : unlines(),
+        F.unlines(F.map(help_message, F.compose{string.rtrim, F.prefix"# "})),
         "\n",
     }
 
     build "help" {
         ["$no_default"] = true,
         description = "help",
-        command = help_message
+        command = F(help_message)
           : map(function(line) return ("echo %q"):format(line) end)
           : str "; $\n            "
     }

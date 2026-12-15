@@ -42,20 +42,21 @@ local function tar_rule()
 end
 
 local function get_first_level(base, files)
-    return files : map(function(file)
+    return F.nup(F.map(files, function(file)
         if not file:has_prefix(base) then return end
-        return file
+        return F(file
             : sub(#base+1)                                  -- remove the base dir
-            : splitpath()                                   -- split path components
+            : splitpath())                                   -- split path components
             : drop_while(function(p) return p==fs.sep end)  -- ignore empty path components
             : head()                                        -- keep the first one
-    end) : nub()
+            : unwrap()
+    end))
 end
 
 local function in_dir(dir)
     local dirs = dir:splitpath()
     return function(file)
-        return F.op.ueq(file:splitpath():take(#dirs), dirs)
+        return F.op.ueq(F.take(file:splitpath(), #dirs), dirs)
     end
 end
 
@@ -66,7 +67,7 @@ local function tar(output)
         local name = inputs.name
         local transform = nil
         if inputs.transform then
-            transform = F.flatten{inputs.transform} : map(function(expr)
+            transform = F.map(F.flatten{inputs.transform}, function(expr)
                 return { "--transform", string.format("%q", expr) }
             end)
         end

@@ -81,7 +81,7 @@ function flex_str_mt:__index(k)
 end
 
 local function flex_str(f)
-    return setmetatable({s=F.Nil, opt=F{}, f=f}, flex_str_mt)
+    return setmetatable({s=F.Nil, opt={}, f=f}, flex_str_mt)
 end
 
 -- flex_array is similar to flex_str but cumulates any number of parameters in an array
@@ -97,7 +97,7 @@ function flex_array_mt:__call(x)
     else
         -- called with an option table
         -- ==> add the new options to the current ones
-        return setmetatable({xs=self.xs, opt=self.opt:patch(x), f=self.f}, flex_array_mt)
+        return setmetatable({xs=self.xs, opt=F.patch(self.opt, x), f=self.f}, flex_array_mt)
     end
 end
 
@@ -108,7 +108,7 @@ function flex_array_mt:__tostring()
 end
 
 local function flex_array(f)
-    return setmetatable({xs=F{}, opt=F{}, f=f}, flex_array_mt)
+    return setmetatable({xs={}, opt={}, f=f}, flex_array_mt)
 end
 
 return {

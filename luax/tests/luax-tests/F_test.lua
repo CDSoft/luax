@@ -36,19 +36,6 @@ local crypt = require "crypt"
 local sys = require "sys"
 
 ---------------------------------------------------------------------
--- Aliases
----------------------------------------------------------------------
-
-local function aliases()
-
-    local t = F { map = "value of map", filterk = "value of filter", other = "something else" }
-
-    eq(t"mapt"(function(v) return v:upper_camel_case() end), {map="ValueOfMap", filterk="ValueOfFilter", other="SomethingElse"})
-    eq(t"filterk"(function(k) return k:match"^m" end), {map="value of map"})
-
-end
-
----------------------------------------------------------------------
 -- Basic data types
 ---------------------------------------------------------------------
 
@@ -102,13 +89,13 @@ local function basic_data_types()
     end
 
     local function odd(x) if x%2 == 1 then return x end end
-    eq(F.maybe(42, odd, 0), 42)
-    eq(F.maybe(42, odd, 1), 1)
-    eq(F.maybe(42, odd, 2), 42)
-    eq(F.maybe(42, odd, 3), 3)
+    eq(F.maybe(0, odd, 42), 42)
+    eq(F.maybe(1, odd, 42), 1)
+    eq(F.maybe(2, odd, 42), 42)
+    eq(F.maybe(3, odd, 42), 3)
 
-    eq(F.default(42, nil), 42)
-    eq(F.default(42, 43), 43)
+    eq(F.default(nil, 42), 42)
+    eq(F.default(43, 42), 43)
 
     eq(F.case(42) {
         [41] = "41",
@@ -686,7 +673,7 @@ local function table_construction()
     eq(F.str({}, "/", "."), "")
     eq(F{}:str("/", "."), "")
 
-    eq(F{"a", "b", "c"}:from_set(string.upper), {a="A", b="B", c="C"})
+    eq(from_set({"a", "b", "c"}, string.upper), {a="A", b="B", c="C"})
 
     eq(F{{"a","aa"}, {"b","bb"}}:from_list(), {a="aa", b="bb"})
 
@@ -746,58 +733,38 @@ local function table_extraction()
 
     local xs = F{10, 20, 30, 40}
 
-    eq(F.take(0, xs), {})
-    eq(xs:take(0), {})
-    eq(F.take(2, xs), {10, 20})
-    eq(xs:take(2), {10, 20})
-    eq(F.take(#xs, xs), xs)
-    eq(xs:take(#xs), xs)
-    eq(F.take(#xs+1, xs), xs)
-    eq(xs:take(#xs+1), xs)
+    eq(F.take(xs, 0), {})
+    eq(F.take(xs, 2), {10, 20})
+    eq(F.take(xs, #xs), xs)
+    eq(F.take(xs, #xs+1), xs)
 
-    eq(F.drop(0, xs), xs)
-    eq(xs:drop(0), xs)
-    eq(F.drop(2, xs), {30, 40})
-    eq(xs:drop(2), {30, 40})
-    eq(F.drop(#xs, xs), {})
-    eq(xs:drop(#xs), {})
-    eq(F.drop(#xs+1, xs), {})
-    eq(xs:drop(#xs+1), {})
+    eq(F.drop(xs, 0), xs)
+    eq(F.drop(xs, 2), {30, 40})
+    eq(F.drop(xs, #xs), {})
+    eq(F.drop(xs, #xs+1), {})
 
-    eq({F.split_at(0, xs)}, {{}, xs})
-    eq({xs:split_at(0)}, {{}, xs})
-    eq({F.split_at(2, xs)}, {{10, 20}, {30, 40}})
-    eq({xs:split_at(2)}, {{10, 20}, {30, 40}})
-    eq({F.split_at(#xs, xs)}, {xs, {}})
-    eq({xs:split_at(#xs)}, {xs, {}})
+    eq({F.split_at(xs, 0)}, {{}, xs})
+    eq({F.split_at(xs, 2)}, {{10, 20}, {30, 40}})
+    eq({F.split_at(xs, #xs)}, {xs, {}})
 
     local function le(n) return function(k) return k <= n end end
     local function ge(n) return function(k) return k >= n end end
 
-    eq(F.take_while(le(20), xs), {10, 20})
-    eq(xs:take_while(le(20)), {10, 20})
+    eq(F.take_while(xs, le(20)), {10, 20})
 
-    eq(F.drop_while(le(20), xs), {30, 40})
-    eq(xs:drop_while(le(20)), {30, 40})
+    eq(F.drop_while(xs, le(20)), {30, 40})
 
-    eq(F.drop_while_end(ge(30), xs), {10, 20})
-    eq(xs:drop_while_end(ge(30)), {10, 20})
+    eq(F.drop_while_end(xs, ge(30)), {10, 20})
 
-    eq({F.span(le(20), xs)}, {{10, 20}, {30, 40}})
-    eq({xs:span(le(20))}, {{10, 20}, {30, 40}})
+    eq({F.span(xs, le(20))}, {{10, 20}, {30, 40}})
 
-    eq({F.break_(ge(30), xs)}, {{10, 20}, {30, 40}})
-    eq({xs:break_(ge(30))}, {{10, 20}, {30, 40}})
+    eq({F.break_(xs, ge(30))}, {{10, 20}, {30, 40}})
 
-    eq(F.strip_prefix({10, 20}, xs), {30, 40})
-    eq(xs:strip_prefix({10, 20}), {30, 40})
-    eq(F.strip_prefix({10, 21}, xs), nil)
-    eq(xs:strip_prefix({10, 21}), nil)
+    eq(F.strip_prefix(xs, {10, 20}), {30, 40})
+    eq(F.strip_prefix(xs, {10, 21}), nil)
 
-    eq(F.strip_suffix({30, 40}, xs), {10, 20})
-    eq(xs:strip_suffix({30, 40}), {10, 20})
-    eq(F.strip_suffix({30, 41}, xs), nil)
-    eq(xs:strip_suffix({30, 41}), nil)
+    eq(F.strip_suffix(xs, {30, 40}), {10, 20})
+    eq(F.strip_suffix(xs, {30, 41}), nil)
 
     eq(F.group{1,2,2,3,4,4,4,5,6,7,7,7,7,7,8}, {{1},{2,2},{3},{4,4,4},{5},{6},{7,7,7,7,7},{8}})
     eq(F{1,2,2,3,4,4,4,5,6,7,7,7,7,7,8}:group(), {{1},{2,2},{3},{4,4,4},{5},{6},{7,7,7,7,7},{8}})
@@ -900,120 +867,73 @@ end
 
 local function table_searching()
 
-    eq(F.elem(1, {1,2,3}), true)
-    eq(F.elem(2, {1,2,3}), true)
-    eq(F.elem(3, {1,2,3}), true)
-    eq(F.elem(4, {1,2,3}), false)
-    eq(F.elem(4, {}), false)
-    eq(F{1,2,3}:elem(1), true)
-    eq(F{1,2,3}:elem(2), true)
-    eq(F{1,2,3}:elem(3), true)
-    eq(F{1,2,3}:elem(4), false)
-    eq(F{}:elem(4), false)
+    eq(F.elem({1,2,3}, 1), true)
+    eq(F.elem({1,2,3}, 2), true)
+    eq(F.elem({1,2,3}, 3), true)
+    eq(F.elem({1,2,3}, 4), false)
+    eq(F.elem({}, 4), false)
 
-    eq(F.not_elem(1, {1,2,3}), false)
-    eq(F.not_elem(2, {1,2,3}), false)
-    eq(F.not_elem(3, {1,2,3}), false)
-    eq(F.not_elem(4, {1,2,3}), true)
-    eq(F.not_elem(4, {}), true)
-    eq(F{1,2,3}:not_elem(1), false)
-    eq(F{1,2,3}:not_elem(2), false)
-    eq(F{1,2,3}:not_elem(3), false)
-    eq(F{1,2,3}:not_elem(4), true)
-    eq(F{}:not_elem(4), true)
+    eq(F.not_elem({1,2,3}, 1), false)
+    eq(F.not_elem({1,2,3}, 2), false)
+    eq(F.not_elem({1,2,3}, 3), false)
+    eq(F.not_elem({1,2,3}, 4), true)
+    eq(F.not_elem({}, 4), true)
 
-    eq(F.lookup(2, {}), nil)
-    eq(F.lookup(2, {{1, "first"}}), nil)
-    eq(F.lookup(2, {{1, "first"}, {2, "second"}, {3, "third"}}), "second")
-    eq(F.lookup(4, {{1, "first"}, {2, "second"}, {3, "third"}}), nil)
-    eq(F{}:lookup(2), nil)
-    eq(F{{1, "first"}}:lookup(2), nil)
-    eq(F{{1, "first"}, {2, "second"}, {3, "third"}}:lookup(2), "second")
-    eq(F{{1, "first"}, {2, "second"}, {3, "third"}}:lookup(4), nil)
+    eq(F.lookup({}, 2), nil)
+    eq(F.lookup({{1, "first"}}, 2), nil)
+    eq(F.lookup({{1, "first"}, {2, "second"}, {3, "third"}}, 2), "second")
+    eq(F.lookup({{1, "first"}, {2, "second"}, {3, "third"}}, 4), nil)
 
-    eq(F.find(function(x) return x > 3 end, {1,2,3,4,5}), 4)
-    eq(F.find(function(x) return x > 6 end, {1,2,3,4,5}), nil)
-    eq(F.find(function(_) return true end, {}), nil)
-    eq(F{1,2,3,4,5}:find(function(x) return x > 3 end), 4)
-    eq(F{1,2,3,4,5}:find(function(x) return x > 6 end), nil)
-    eq(F{}:find(function(_) return true end), nil)
+    eq(F.find({1,2,3,4,5}, function(x) return x > 3 end), 4)
+    eq(F.find({1,2,3,4,5}, function(x) return x > 6 end), nil)
+    eq(F.find({}, function(_) return true end), nil)
 
-    eq(F.filter(function(x) return x%2==0 end, {1,2,3,4,5}), {2,4})
-    eq(F.filter(function(x) return x%2==0 end, {}), {})
-    eq(F{1,2,3,4,5}:filter(function(x) return x%2==0 end), {2,4})
-    eq(F{}:filter(function(x) return x%2==0 end), {})
+    eq(F.filter({1,2,3,4,5}, function(x) return x%2==0 end), {2,4})
+    eq(F.filter({}, function(x) return x%2==0 end), {})
 
-    eq(F.filter_eq(3, {1,2,3,4,5}), {3})
-    eq(F{1,2,3,4,5}:filter_eq(3), {3})
-    eq(F.filter_ne(3, {1,2,3,4,5}), {1,2,4,5})
-    eq(F{1,2,3,4,5}:filter_ne(3), {1,2,4,5})
-    eq(F.filter_lt(3, {1,2,3,4,5}), {1,2})
-    eq(F{1,2,3,4,5}:filter_lt(3), {1,2})
-    eq(F.filter_le(3, {1,2,3,4,5}), {1,2,3})
-    eq(F{1,2,3,4,5}:filter_le(3), {1,2,3})
-    eq(F.filter_gt(3, {1,2,3,4,5}), {4,5})
-    eq(F{1,2,3,4,5}:filter_gt(3), {4,5})
-    eq(F.filter_ge(3, {1,2,3,4,5}), {3,4,5})
-    eq(F{1,2,3,4,5}:filter_ge(3), {3,4,5})
+    eq(F.filter_eq({1,2,3,4,5}, 3), {3})
+    eq(F.filter_ne({1,2,3,4,5}, 3), {1,2,4,5})
+    eq(F.filter_lt({1,2,3,4,5}, 3), {1,2})
+    eq(F.filter_le({1,2,3,4,5}, 3), {1,2,3})
+    eq(F.filter_gt({1,2,3,4,5}, 3), {4,5})
+    eq(F.filter_ge({1,2,3,4,5}, 3), {3,4,5})
 
     do
         local t = {1,2,"3",{4,5}}
-        eq(F.filter_ueq("3", t), {"3"})
-        eq(F(t):filter_ueq("3"), {"3"})
-        eq(F.filter_une("3", t), {1,2,{4,5}})
-        eq(F(t):filter_une("3"), {1,2,{4,5}})
-        eq(F.filter_ult("3", t), {1,2})
-        eq(F(t):filter_ult("3"), {1,2})
-        eq(F.filter_ule("3", t), {1,2,"3"})
-        eq(F(t):filter_ule("3"), {1,2,"3"})
-        eq(F.filter_ugt("3", t), {{4,5}})
-        eq(F(t):filter_ugt("3"), {{4,5}})
-        eq(F.filter_uge("3", t), {"3",{4,5}})
-        eq(F(t):filter_uge("3"), {"3",{4,5}})
+        eq(F.filter_ueq(t, "3"), {"3"})
+        eq(F.filter_une(t, "3"), {1,2,{4,5}})
+        eq(F.filter_ult(t, "3"), {1,2})
+        eq(F.filter_ule(t, "3"), {1,2,"3"})
+        eq(F.filter_ugt(t, "3"), {{4,5}})
+        eq(F.filter_uge(t, "3"), {"3",{4,5}})
     end
 
     do
         local t = {1,2,"3",{4,5}}
-        eq(F.filter_keq("3", t), {"3"})
-        eq(F(t):filter_keq("3"), {"3"})
-        eq(F.filter_kne("3", t), {1,2,{4,5}})
-        eq(F(t):filter_kne("3"), {1,2,{4,5}})
-        eq(F.filter_klt("3", t), {1,2})
-        eq(F(t):filter_klt("3"), {1,2})
-        eq(F.filter_kle("3", t), {1,2,"3"})
-        eq(F(t):filter_kle("3"), {1,2,"3"})
-        eq(F.filter_kgt("3", t), {{4,5}})
-        eq(F(t):filter_kgt("3"), {{4,5}})
-        eq(F.filter_kge("3", t), {"3",{4,5}})
-        eq(F(t):filter_kge("3"), {"3",{4,5}})
+        eq(F.filter_keq(t, "3", t), {"3"})
+        eq(F.filter_kne(t, "3", t), {1,2,{4,5}})
+        eq(F.filter_klt(t, "3", t), {1,2})
+        eq(F.filter_kle(t, "3", t), {1,2,"3"})
+        eq(F.filter_kgt(t, "3", t), {{4,5}})
+        eq(F.filter_kge(t, "3", t), {"3",{4,5}})
     end
 
-    eq(F.filteri(function(i, _) return i%2==0 end, {11,21,31,41,51}), {21,41})
-    eq(F.filteri(function(i, _) return i%2==0 end, {}), {})
-    eq(F{11,21,31,41,51}:filteri(function(i, _) return i%2==0 end), {21,41})
-    eq(F{}:filteri(function(i, _) return i%2==0 end), {})
+    eq(F.filteri({11,21,31,41,51}, function(i, _) return i%2==0 end), {21,41})
+    eq(F.filteri({}, function(i, _) return i%2==0 end), {})
 
-    eq(F.filter2t(function(x) if x%2==0 then return tostring(x) end end, {1,2,3,4,5}), {["2"]=2,["4"]=4})
-    eq(F{1,2,3,4,5}:filter2t(function(x) if x%2==0 then return tostring(x) end end), {["2"]=2,["4"]=4})
+    eq(F.filter2t({1,2,3,4,5}, function(x) if x%2==0 then return tostring(x) end end), {["2"]=2,["4"]=4})
 
-    eq(F.filteri2t(function(i, x) if x%2==0 then return tostring(i) end end, {1,2,3,4,5}), {["2"]=2,["4"]=4})
-    eq(F{1,2,3,4,5}:filteri2t(function(i, x) if x%2==0 then return tostring(i) end end), {["2"]=2,["4"]=4})
+    eq(F.filteri2t({1,2,3,4,5}, function(i, x) if x%2==0 then return tostring(i) end end), {["2"]=2,["4"]=4})
 
-    eq(F.filtert(function(x) return x%2==0 end, {x=1,y=2,z=3,t=4}), {y=2,t=4})
-    eq(F{x=1,y=2,z=3,t=4}:filtert(function(x) return x%2==0 end), {y=2,t=4})
-    eq(F.filtert(function(x) return x%2==0 end, {}), {})
-    eq(F{}:filtert(function(x) return x%2==0 end), {})
+    eq(F.filtert({x=1,y=2,z=3,t=4}, function(x) return x%2==0 end), {y=2,t=4})
+    eq(F.filtert({}, function(x) return x%2==0 end), {})
 
-    eq(F.filterk(function(k, x) return k=="y" and x%2==0 end, {x=1,y=2,z=3,t=4}), {y=2})
-    eq(F{x=1,y=2,z=3,t=4}:filterk(function(k, x) return k=="y" and x%2==0 end), {y=2})
-    eq(F.filterk(function(k, x) return k=="y" and x%2==0 end, {}), {})
-    eq(F{}:filterk(function(k, x) return k=="y" and x%2==0 end), {})
+    eq(F.filterk({x=1,y=2,z=3,t=4}, function(k, x) return k=="y" and x%2==0 end), {y=2})
+    eq(F.filterk({}, function(k, x) return k=="y" and x%2==0 end), {})
 
-    eq(F.filtert2a(function(x) return x%2==0 end, {x=1,y=2,z=3,t=4}), {4, 2})
-    eq(F{x=1,y=2,z=3,t=4}:filtert2a(function(x) return x%2==0 end), {4, 2})
+    eq(F.filtert2a({x=1,y=2,z=3,t=4}, function(x) return x%2==0 end), {4, 2})
 
-    eq(F.filterk2a(function(k, x) return x%2==0 and k~="t" end, {x=1,y=2,z=3,t=4}), {2})
-    eq(F{x=1,y=2,z=3,t=4}:filterk2a(function(k, x) return x%2==0 and k~="t" end), {2})
+    eq(F.filterk2a({x=1,y=2,z=3,t=4}, function(k, x) return x%2==0 and k~="t" end), {2})
 
     eq(F.restrict_keys({x=1,y=2}, {"y", "z"}), {y=2})
     eq(F{x=1,y=2}:restrict_keys{"y", "z"}, {y=2})
@@ -1021,40 +941,26 @@ local function table_searching()
     eq(F.without_keys({x=1,y=2}, {"y", "z"}), {x=1})
     eq(F{x=1,y=2}:without_keys{"y", "z"}, {x=1})
 
-    eq({F.partition(function(x) return x%2==0 end, {1,2,3,4,5})}, {{2,4},{1,3,5}})
-    eq({F.partition(function(_) return true end, {1,2,3,4,5})}, {{1,2,3,4,5},{}})
-    eq({F.partition(function(_) return false end, {1,2,3,4,5})}, {{},{1,2,3,4,5}})
-    eq({F.partition(function(_) return true end, {})}, {{},{}})
-    eq({F{1,2,3,4,5}:partition(function(x) return x%2==0 end)}, {{2,4},{1,3,5}})
-    eq({F{1,2,3,4,5}:partition(function(_) return true end)}, {{1,2,3,4,5},{}})
-    eq({F{1,2,3,4,5}:partition(function(_) return false end)}, {{},{1,2,3,4,5}})
-    eq({F{}:partition(function(_) return true end)}, {{},{}})
+    eq({F.partition({1,2,3,4,5}, function(x) return x%2==0 end)}, {{2,4},{1,3,5}})
+    eq({F.partition({1,2,3,4,5}, function(_) return true end)}, {{1,2,3,4,5},{}})
+    eq({F.partition({1,2,3,4,5}, function(_) return false end)}, {{},{1,2,3,4,5}})
+    eq({F.partition({}, function(_) return true end)}, {{},{}})
 
     eq({F.table_partition(function(v) return v%2==0 end, {x=1,y=2,z=3,t=4})}, {{y=2,t=4},{x=1,z=3}})
-    eq({F{x=1,y=2,z=3,t=4}:table_partition(function(v) return v%2==0 end)}, {{y=2,t=4},{x=1,z=3}})
 
     eq({F.table_partition_with_key(function(k, v) return k=="y" and v==2 end, {x=1,y=2,z=3,t=4})}, {{y=2},{x=1,t=4,z=3}})
-    eq({F{x=1,y=2,z=3,t=4}:table_partition_with_key(function(k, v) return k=="y" and v==2 end)}, {{y=2},{x=1,t=4,z=3}})
 
-    eq(F.elem_index(2, {0,1,2,3,1,2,3}), 3)
-    eq(F{0,1,2,3,1,2,3}:elem_index(2), 3)
-    eq(F.elem_index(4, {0,1,2,3,1,2,3}), nil)
-    eq(F{0,1,2,3,1,2,3}:elem_index(4), nil)
+    eq(F.elem_index({0,1,2,3,1,2,3}, 2), 3)
+    eq(F.elem_index({0,1,2,3,1,2,3}, 4), nil)
 
-    eq(F.elem_indices(2, {0,1,2,3,1,2,3}), {3, 6})
-    eq(F{0,1,2,3,1,2,3}:elem_indices(2), {3, 6})
-    eq(F.elem_indices(4, {0,1,2,3,1,2,3}), {})
-    eq(F{0,1,2,3,1,2,3}:elem_indices(4), {})
+    eq(F.elem_indices({0,1,2,3,1,2,3}, 2), {3, 6})
+    eq(F.elem_indices({0,1,2,3,1,2,3}, 4), {})
 
-    eq(F.find_index(function(x) return x==2 end, {0,1,2,3,1,2,3}), 3)
-    eq(F{0,1,2,3,1,2,3}:find_index(function(x) return x==2 end), 3)
-    eq(F.find_index(function(x) return x==4 end, {0,1,2,3,1,2,3}), nil)
-    eq(F{0,1,2,3,1,2,3}:find_index(function(x) return x==4 end), nil)
+    eq(F.find_index({0,1,2,3,1,2,3}, function(x) return x==2 end), 3)
+    eq(F.find_index({0,1,2,3,1,2,3}, function(x) return x==4 end), nil)
 
-    eq(F.find_indices(function(x) return x==2 end, {0,1,2,3,1,2,3}), {3, 6})
-    eq(F{0,1,2,3,1,2,3}:find_indices(function(x) return x==2 end), {3, 6})
-    eq(F.find_indices(function(x) return x==4 end, {0,1,2,3,1,2,3}), {})
-    eq(F{0,1,2,3,1,2,3}:find_indices(function(x) return x==4 end), {})
+    eq(F.find_indices({0,1,2,3,1,2,3}, function(x) return x==2 end), {3, 6})
+    eq(F.find_indices({0,1,2,3,1,2,3}, function(x) return x==4 end), {})
 
 end
 
@@ -1101,31 +1007,23 @@ local function table_transformations()
     local function g(i, x)   if not discard(x) then return f(x) + i end end
     local function h(k, x)   if not discard(x) then return k..":"..f(x) end end
 
-    eq(F.map(f, xs), {20,40,60})
-    eq(xs:map(f), {20,40,60})
+    eq(F.map(xs, f), {20,40,60})
 
-    eq(F.mapi(g, xs), {21,42,64})
-    eq(xs:mapi(g), {21,42,64})
+    eq(F.mapi(xs, g), {21,42,64})
 
-    eq(F.map2t(ft, xs), {["2*10"]=20, ["2*20"]=40, ["2*30"]=60})
-    eq(xs:map2t(ft), {["2*10"]=20, ["2*20"]=40, ["2*30"]=60})
+    eq(F.map2t(xs, ft), {["2*10"]=20, ["2*20"]=40, ["2*30"]=60})
 
-    eq(F.mapi2t(fit, xs), {["1:2*10"]=20, ["2:2*20"]=40, ["4:2*30"]=60})
-    eq(xs:mapi2t(fit), {["1:2*10"]=20, ["2:2*20"]=40, ["4:2*30"]=60})
+    eq(F.mapi2t(xs, fit), {["1:2*10"]=20, ["2:2*20"]=40, ["4:2*30"]=60})
 
     local t = F{x=10, y=20, ["nil"]=666, z=30}
 
-    eq(F.mapt(f, t), {x=20,y=40,z=60})
-    eq(t:mapt(f), {x=20,y=40,z=60})
+    eq(F.mapt(t, f), {x=20,y=40,z=60})
 
-    eq(F.mapk(h, t), {x="x:20",y="y:40",z="z:60"})
-    eq(t:mapk(h), {x="x:20",y="y:40",z="z:60"})
+    eq(F.mapk(t, h), {x="x:20",y="y:40",z="z:60"})
 
-    eq(F.mapt2a(f, t), {20,40,60})
-    eq(t:mapt2a(f), {20,40,60})
+    eq(F.mapt2a(t, f), {20,40,60})
 
-    eq(F.mapk2a(h, t), {"x:20","y:40","z:60"})
-    eq(t:mapk2a(h), {"x:20","y:40","z:60"})
+    eq(F.mapk2a(t, h), {"x:20","y:40","z:60"})
 
     eq(F.reverse(xs), {30,"nil",20,10})
     eq(xs:reverse(), {30,"nil",20,10})
@@ -1137,12 +1035,9 @@ local function table_transformations()
 
     local clean = function(_) return nil end
     local lower = function(s) return s and s:lower() or "N/A" end
-    eq(F.update(lower, "b", {a="A", b="B", c="C"}), {a="A", b="b", c="C"})
-    eq(F.update(lower, "z", {a="A", b="B", c="C"}), {a="A", b="B", c="C", z="N/A"})
-    eq(F.update(clean, "b", {a="A", b="B", c="C"}), {a="A", c="C"})
-    eq(F{a="A", b="B", c="C"}:update(lower, "b"), {a="A", b="b", c="C"})
-    eq(F{a="A", b="B", c="C"}:update(lower, "z"), {a="A", b="B", c="C", z="N/A"})
-    eq(F{a="A", b="B", c="C"}:update(clean, "b"), {a="A", c="C"})
+    eq(F.update({a="A", b="B", c="C"}, lower, "b"), {a="A", b="b", c="C"})
+    eq(F.update({a="A", b="B", c="C"}, lower, "z"), {a="A", b="B", c="C", z="N/A"})
+    eq(F.update({a="A", b="B", c="C"}, clean, "b"), {a="A", c="C"})
 
 end
 
@@ -1185,24 +1080,19 @@ local function table_reductions()
     local function f(a, b) return a+b end
     local function fi(a, i, b) return i+a+b end
 
-    eq(F.fold(f, 1, xs), 101)
-    eq(xs:fold(f, 1), 101)
+    eq(F.fold(xs, f, 1), 101)
 
-    eq(F.foldi(fi, 1, xs), 111)
-    eq(xs:foldi(fi, 1), 111)
+    eq(F.foldi(xs, fi, 1), 111)
 
-    eq(F.fold1(f, xs), 100)
-    eq(xs:fold1(f), 100)
+    eq(F.fold1(xs, f), 100)
 
     local function g(len, a) return len + #a end
 
-    eq(F.foldt(g, 0, {x="a", y="bbb"}), 4)
-    eq(F{x="a", y="bbb"}:foldt(g, 0), 4)
+    eq(F.foldt({x="a", y="bbb"}, g, 0), 4)
 
     local function h(res, k, a) return res..k..a end
 
-    eq(F.foldk(h, "Map:", {x="a", y="bbb"}), "Map:xaybbb")
-    eq(F{x="a", y="bbb"}:foldk(h, "Map:"), "Map:xaybbb")
+    eq(F.foldk({x="a", y="bbb"}, h, "Map:"), "Map:xaybbb")
 
     eq(F.land{true,  true,  true }, true)
     eq(F.land{false, true,  true }, false)
@@ -1248,16 +1138,13 @@ local function table_reductions()
     eq(F.minimum(xs), 10)
     eq(xs:minimum(), 10)
 
-    eq(F.scan(f, 1, xs), {1,11,31,61,101})
-    eq(xs:scan(f, 1), {1,11,31,61,101})
+    eq(F.scan(xs, f, 1), {1,11,31,61,101})
 
-    eq(F.scan1(f, xs), {10,30,60,100})
-    eq(xs:scan1(f), {10,30,60,100})
+    eq(F.scan1(xs, f), {10,30,60,100})
 
     local numbers = F{"one", "two", "three"}
     local function bang(n) return {n,"!"} end
-    eq(F.concat_map(bang, numbers), {"one","!","two","!","three","!"})
-    eq(numbers:concat_map(bang), {"one","!","two","!","three","!"})
+    eq(F.concat_map(numbers, bang), {"one","!","two","!","three","!"})
 
 end
 
@@ -1468,12 +1355,9 @@ local function set_operations()
     eq(F.nub{1,2,3,4,3,2,1,2,4,3,5}, {1,2,3,4,5})
     eq(F{1,2,3,4,3,2,1,2,4,3,5}:nub(), {1,2,3,4,5})
 
-    eq(F.delete('a', {'b','a','n','a','n','a'}), {'b','n','a','n','a'})
-    eq(F.delete('c', {'b','a','n','a','n','a'}), {'b','a','n','a','n','a'})
-    eq(F.delete('c', {}), {})
-    eq(F{'b','a','n','a','n','a'}:delete('a'), {'b','n','a','n','a'})
-    eq(F{'b','a','n','a','n','a'}:delete('c'), {'b','a','n','a','n','a'})
-    eq(F{}:delete('c'), {})
+    eq(F.delete({'b','a','n','a','n','a'}, 'a'), {'b','n','a','n','a'})
+    eq(F.delete({'b','a','n','a','n','a'}, 'c'), {'b','a','n','a','n','a'})
+    eq(F.delete({}, 'c'), {})
 
     eq(F.difference({1,2,3,1,2,3}, {1,2}), {3,1,2,3})
     eq(F.difference({1,2,3,1,2,3}, {2,1}), {3,1,2,3})
@@ -1520,8 +1404,7 @@ local function table_operations()
 
     local addk = function(k, a, b) return k..(a+b) end
 
-    eq(F.merge_with_key(addk, {{x=1,y=2},{y=3,z=4}}), {x=1,y="y5",z=4})
-    eq(F{{x=1,y=2},{y=3,z=4}}:merge_with_key(addk), {x=1,y="y5",z=4})
+    eq(F.merge_with_key({{x=1,y=2},{y=3,z=4}}, addk), {x=1,y="y5",z=4})
 
     assert(F.table_union_with_key == F.merge_with_key)
 
@@ -1535,17 +1418,13 @@ local function table_operations()
 
     local subk = function(k, a, b) return k..(a-b) end
 
-    eq(F.table_difference_with_key(subk, {x=1,y=2}, {y=3,z=4}), {x=1,y="y-1"})
-    eq(F{x=1,y=2}:table_difference_with_key(subk, {y=3,z=4}), {x=1,y="y-1"})
+    eq(F.table_difference_with_key({x=1,y=2}, {y=3,z=4}, subk), {x=1,y="y-1"})
 
     eq(F.table_intersection({x=1,y=2}, {y=3,z=4}), {y=2})
-    eq(F{x=1,y=2}:table_intersection{y=3,z=4}, {y=2})
 
-    eq(F.table_intersection_with(sub, {x=1,y=2}, {y=3,z=4}), {y=-1})
-    eq(F{x=1,y=2}:table_intersection_with(sub, {y=3,z=4}), {y=-1})
+    eq(F.table_intersection_with({x=1,y=2}, {y=3,z=4}, subk), {y=-1})
 
-    eq(F.table_intersection_with_key(subk, {x=1,y=2}, {y=3,z=4}), {y="y-1"})
-    eq(F{x=1,y=2}:table_intersection_with_key(subk, {y=3,z=4}), {y="y-1"})
+    eq(F.table_intersection_with_key({x=1,y=2}, {y=3,z=4}, subk), {y="y-1"})
 
     eq(F.disjoint({x=1,y=2}, {y=3,z=4}), false)
     eq(F{x=1,y=2}:disjoint({y=3,z=4}), false)
@@ -1592,18 +1471,13 @@ end
 local function ordered_lists()
 
     eq(F.sort{1,6,4,3,2,5}, {1,2,3,4,5,6})
-    eq(F{1,6,4,3,2,5}:sort(), {1,2,3,4,5,6})
 
     local function fst(xs) return xs[1] end
-    eq(F.sort_on(fst, {{2,"world"},{4,"!"},{1,"Hello"}}), {{1,"Hello"},{2,"world"},{4,"!"}})
-    eq(F{{2,"world"},{4,"!"},{1,"Hello"}}:sort_on(fst), {{1,"Hello"},{2,"world"},{4,"!"}})
+    eq(F.sort_on({{2,"world"},{4,"!"},{1,"Hello"}}, fst), {{1,"Hello"},{2,"world"},{4,"!"}})
 
-    eq(F.insert(4, {1,2,3,5,6,7}), {1,2,3,4,5,6,7})
-    eq(F.insert(0, {1,2,3,5,6,7}), {0,1,2,3,5,6,7})
-    eq(F.insert(8, {1,2,3,5,6,7}), {1,2,3,5,6,7,8})
-    eq(F{1,2,3,5,6,7}:insert(4), {1,2,3,4,5,6,7})
-    eq(F{1,2,3,5,6,7}:insert(0), {0,1,2,3,5,6,7})
-    eq(F{1,2,3,5,6,7}:insert(8), {1,2,3,5,6,7,8})
+    eq(F.insert({1,2,3,5,6,7}, 4), {1,2,3,4,5,6,7})
+    eq(F.insert({1,2,3,5,6,7}, 0), {0,1,2,3,5,6,7})
+    eq(F.insert({1,2,3,5,6,7}, 8), {1,2,3,5,6,7,8})
 
 end
 
@@ -1618,12 +1492,9 @@ local function generalized_functions()
     eq(F{1,2,3,4,3,2,1,2,4,3,5}:nub(eqmod3), {1,2,3})
 
     local function eqchar(a, b) return a:lower() == b:lower() end
-    eq(F.delete('A', {'b','A','n','a','n','a'}, eqchar), {'b','n','a','n','a'})
-    eq(F.delete('C', {'b','A','n','a','n','a'}, eqchar), {'b','A','n','a','n','a'})
-    eq(F.delete('C', {}, eqchar), {})
-    eq(F{'b','A','n','a','n','a'}:delete('A', eqchar), {'b','n','a','n','a'})
-    eq(F{'b','A','n','a','n','a'}:delete('C', eqchar), {'b','A','n','a','n','a'})
-    eq(F{}:delete('C', eqchar), {})
+    eq(F.delete({'b','A','n','a','n','a'}, 'A', eqchar), {'b','n','a','n','a'})
+    eq(F.delete({'b','A','n','a','n','a'}, 'C', eqchar), {'b','A','n','a','n','a'})
+    eq(F.delete({}, 'C', eqchar), {})
 
     local function eqmod2(a, b) return a%2 == b%2 end
     eq(F.difference({1,2,3,1,2,3}, {1,2}, eqmod2), {3,1,2,3})
@@ -2046,29 +1917,29 @@ local function random_access()
     local prng = crypt.prng(42)
     do
         -- test crypt.choose
-        local xs = F.range(0, 15):map(function(i) return string.char(i + string.byte"A") end)
+        local xs = F.map(F.range(0, 15), function(i) return string.char(i + string.byte"A") end)
         local ys = F{}
         for i = 1, 1000 do
             ys[i] = xs:choose()
-            eq(F.elem(ys[i], xs), true)
+            eq(F.elem(xs, ys[i]), true)
         end
-        ys = ys:from_set(F.const(true)):keys()
+        ys = from_set(ys, F.const(true)):keys()
         eq(ys, xs)
     end
     do
         -- test prng:choose
-        local xs = F.range(0, 15):map(function(i) return string.char(i + string.byte"A") end)
+        local xs = F.map(F.range(0, 15), function(i) return string.char(i + string.byte"A") end)
         local ys = F{}
         for i = 1, 1000 do
             ys[i] = xs:choose(prng)
-            eq(F.elem(ys[i], xs), true)
+            eq(F.elem(xs, ys[i]), true)
         end
-        ys = ys:from_set(F.const(true)):keys()
+        ys = from_set(ys, F.const(true)):keys()
         eq(ys, xs)
     end
     do
         -- test crypt.shuffle
-        local xs = F.range(0, 15):map(function(i) return string.char(i + string.byte"A") end):sort()
+        local xs = F.map(F.range(0, 15), function(i) return string.char(i + string.byte"A") end):sort()
         local ys = xs:shuffle()
         local zs = xs:shuffle()
         ne(ys, xs)
@@ -2079,7 +1950,7 @@ local function random_access()
     end
     do
         -- test prng:shuffle
-        local xs = F.range(0, 15):map(function(i) return string.char(i + string.byte"A") end):sort()
+        local xs = F.map(F.range(0, 15), function(i) return string.char(i + string.byte"A") end):sort()
         local ys = xs:shuffle(prng)
         local zs = xs:shuffle(prng)
         ne(ys, xs)

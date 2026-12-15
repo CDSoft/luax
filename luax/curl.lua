@@ -238,9 +238,9 @@ function curl.http.request(method, url, options)
     local output_file = options.output_file
     local user_agent = options.user_agent or global_user_agent
 
-    headers = F.mapk2a(function(k, v)
-        return {k : gsub("_", "-") : split "%-" : map(string.cap) : str "-", v}
-    end, headers) : map2t(F.unpack)
+    headers = F(headers) : mapk2a(function(k, v)
+        return {F(k : gsub("_", "-") : split "%-") : map(string.cap) : str "-", v}
+    end) : map2t(F.unpack) : unwrap()
 
     headers["User-Agent"] = headers["User-Agent"] or user_agent
 
@@ -249,9 +249,9 @@ function curl.http.request(method, url, options)
         "-s",                           --silent
         "-i",                           --show-headers
         "-X", method:upper(), url,      --request
-        F.mapk2a(function(k, v)
+        F.mapk2a(headers, function(k, v)
             return { "-H", q(('%s: %s'):format(k, v)) } --header
-        end, headers),
+        end),
         body and { "-d", q(body) } or {},               --data
     }
     if not response then return nil, error_message end
@@ -264,7 +264,7 @@ function curl.http.request(method, url, options)
 
     local response_headers = {}
     for line in headers_str:gmatch("([^\r\n]+)") do
-        local k, v = line : split(":", 1) : map(string.trim) : unpack()
+        local k, v = F(line : split(":", 1)) : map(string.trim) : unpack()
         if k and v then
             k = k : gsub("%-", "_") : lower()
             response_headers[k] = v

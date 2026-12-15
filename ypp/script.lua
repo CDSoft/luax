@@ -40,9 +40,9 @@ https://codeberg.org/cdsoft/luax
         bash = "bash",
         zsh = "zsh",
     }
-    return F.keys(script):map(function(lang)
+    return F(script):keys():map(function(lang)
         return ("- `script.%s(source)`: run a script with %s"):format(lang, descr[lang] or lang:cap())
-    end)
+    end) : unwrap()
 )
 
 Example:

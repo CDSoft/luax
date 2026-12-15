@@ -36,15 +36,15 @@ local file = {}
 local file_mt = {__index={}}
 local file_object_mt = {__index={}}
 
-local outputs = F{}
+local outputs = {}
 file_mt.__index.outputs = outputs
 
-local files = F{}
+local files = {}
 file_mt.__index.files = files
 
 function file_mt:__call(name)
     outputs[#outputs+1] = name
-    local f = setmetatable(F{name=name}, file_object_mt)
+    local f = setmetatable({name=name}, file_object_mt)
     files[#files+1] = f
     return f
 end
@@ -54,12 +54,12 @@ function file_object_mt:__call(...)
 end
 
 function file_object_mt.__index:ypp(...)
-    self[#self+1] = F.flatten{...}:map(ypp)
+    self[#self+1] = F{...}:flatten():map(ypp):unwrap()
 end
 
 function file_object_mt.__index:flush()
     fs.mkdirs(self.name:dirname())
-    fs.write(self.name, F.flatten(self):str())
+    fs.write(self.name, F.str(F.flatten(self)))
 end
 
 return setmetatable(file, file_mt)

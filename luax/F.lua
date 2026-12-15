@@ -47,16 +47,6 @@ especially by these Haskell modules:
 This module provides functions for Lua tables that can represent both arrays (i.e. integral indices)
 and tables (i.e. any indice types).
 The `F` constructor adds methods to tables which may interfere with table fields that could have the same names.
-In this case, F also defines the `__call` metamethod that takes a method name
-and returns a function that actually calls the requested method.
-E.g.:
-
-```lua
-t = F{foo = 12, mapk = 42} -- note that mapk is also a method of F tables
-
-t:mapk(func)    -- fails because mapk is a field of t
-t"mapk"(func)   -- works and is equivalent to F.mapk(func, t)
-```
 
 @@@]]
 
@@ -108,16 +98,6 @@ local isnormal = mathx.isnormal
 
 local F = {}
 
-local mt = {
-    __name = "F-table",
-    __index = {},
-}
-
-function mt.__call(self, name)
-    local method = mt.__index[name]
-    return function(...) return method(self, ...) end
-end
-
 local F_clone
 local F_concat, F_merge
 local F_pairs
@@ -140,6 +120,83 @@ local F_flatten
 local F_zip
 local F_minimum
 local F_permutations
+local F_sum
+
+--[[------------------------------------------------------------------------@@@
+## Wrappers and helper functions
+
+Previous versions of LuaX used metatables to add F metamethods to tables.
+This was error prone when tables had keys overriding F method names.
+
+From LuaX 12, all F functions are simple Lua functions that work on plain Lua tables.
+
+To keep similar chaining features it introduces some wrappers on top of Lua table.
+
+@@@]]
+
+--[[------------------------------------------------------------------------@@@
+### Function pipelines
+@@@]]
+
+--[[@@@
+```lua
+F.pipe(x} {
+    { f1, a11, a12, ... },
+    { f2, a21, a22, ... },
+    ...
+    { fn, an1, an2, ... },
+}
+```
+> Calls functions `f1` to `fn` starting with the value of `x`.
+> It returns `fn(...f2(f1(x, a11, a12, ...), a21, a22, ...), an1, an2, ...)`.
+@@@]]
+
+function F.pipe(x0)
+    return function(steps)
+        local x = x0
+        for _, step in ipairs(steps) do
+            assert(type(step) == "table", "Pipe steps must be a table with functions and arguments")
+            x = step[1](x, t_unpack(step, 2, #step))
+        end
+        return x
+    end
+end
+
+--[[------------------------------------------------------------------------@@@
+### Table wrappers
+@@@]]
+
+--[[@@@
+```lua
+F(t) : method(...) : method(...) : unwrap()
+```
+> Wrap `t` in an object which metatable that can call and chain F functions.
+> The `unwrap` method returns the wrapped table.
+> The value is kept wrapped while it is a table. Other types or multiple values are automatically unwrapped.
+@@@]]
+
+local wrap
+local wrapper_mt = {
+    __index = function(_, name)
+        local method = F[name]
+        if method == nil then error(name..": unknown F method") end
+        return function(self, ...)
+            local vals = t_pack(method(self.wrapped, ...))
+            if vals.n > 1 then return t_unpack(vals) end
+            local val = vals[1]
+            return type(val) == "table" and wrap(val) or val
+        end
+    end;
+}
+local unwrap = function(self) return self.wrapped end
+
+wrap = function(t)
+    local wrapper = {
+        wrapped = t;
+        unwrap = unwrap;
+    }
+    return setmetatable(wrapper, wrapper_mt)
+end
 
 --[[------------------------------------------------------------------------@@@
 ## Standard types, and related functions
@@ -397,11 +454,11 @@ F.op.len = function(a) return #a end
 
 --[[@@@
 ```lua
-F.maybe(b, f, a)
+F.maybe(a, f, b)
 ```
 > Returns f(a) if f(a) is not nil, otherwise b
 @@@]]
-function F.maybe(b, f, a)
+function F.maybe(a, f, b)
     local v = f(a)
     if v == nil then return b end
     return v
@@ -409,11 +466,11 @@ end
 
 --[[@@@
 ```lua
-F.default(def, x)
+F.default(x, def)
 ```
 > Returns x if x is not nil, otherwise def
 @@@]]
-function F.default(def, x)
+function F.default(x, def)
     if x == nil then return def end
     return x
 end
@@ -451,7 +508,6 @@ xs:fst()
 @@@]]
 
 function F.fst(xs) return xs[1] end
-mt.__index.fst = F.fst
 
 --[[@@@
 ```lua
@@ -462,7 +518,6 @@ xs:snd()
 @@@]]
 
 function F.snd(xs) return xs[2] end
-mt.__index.snd = F.snd
 
 --[[@@@
 ```lua
@@ -473,7 +528,6 @@ xs:thd()
 @@@]]
 
 function F.thd(xs) return xs[3] end
-mt.__index.thd = F.thd
 
 --[[@@@
 ```lua
@@ -484,7 +538,6 @@ xs:nth(n)
 @@@]]
 
 function F.nth(n, xs) return xs[n] end
-function mt.__index:nth(n) return F.nth(n, self) end
 
 --[[------------------------------------------------------------------------@@@
 ### Basic type classes
@@ -1212,7 +1265,6 @@ function F.show(x, opt)
     return t_concat(tokens)
 
 end
-mt.__index.show = F.show
 
 end
 
@@ -1242,18 +1294,7 @@ end
 
 --[[@@@
 ```lua
-F(t)
-```
-> `F(t)` sets the metatable of `t` and returns `t`.
-> Most of the functions of `F` will be methods of `t`.
->
-> Note that other `F` functions that return tables actually return `F` tables.
-@@@]]
-
---[[@@@
-```lua
 F.clone(t)
-t:clone()
 ```
 > `F.clone(t)` clones the first level of `t`.
 @@@]]
@@ -1261,15 +1302,13 @@ t:clone()
 F_clone = function(t)
     local t2 = {}
     for k, v in pairs(t) do t2[k] = v end
-    return setmetatable(t2, mt)
+    return setmetatable(t2, getmetatable(t))
 end
 F.clone = F_clone
-mt.__index.clone = F_clone
 
 --[[@@@
 ```lua
 F.deep_clone(t)
-t:deep_clone()
 ```
 > `F.deep_clone(t)` recursively clones `t`.
 @@@]]
@@ -1281,23 +1320,22 @@ function F.deep_clone(t)
         for k, v in pairs(t1) do t2[k] = go(v) end
         return setmetatable(t2, getmetatable(t1))
     end
-    return setmetatable(go(t), mt)
+    return setmetatable(go(t), getmetatable(t))
 end
-mt.__index.deep_clone = F.deep_clone
 
 --[[@@@
 ```lua
-F.rep(n, x)
+F.rep(x, n)
 ```
 > Returns a list of length n with x the value of every element.
 @@@]]
 
-function F.rep(n, x)
+function F.rep(x, n)
     local xs = t_create_safe(n)
     for i = 1, n do
         xs[i] = x
     end
-    return setmetatable(xs, mt)
+    return xs
 end
 
 --[[@@@
@@ -1315,37 +1353,29 @@ function F.range(a, b, step)
     if b == nil then a, b = 1, a end
     local r = t_create_safe(ceil((b-a)/step) + 1)
     for x = a, b, step do r[#r+1] = x end
-    return setmetatable(r, mt)
+    return r
 end
 
 --[[@@@
 ```lua
 F.concat{xs1, xs2, ... xsn}
-F{xs1, xs2, ... xsn}:concat()
-xs1 .. xs2
 ```
 > concatenates lists
 @@@]]
 
 F_concat = function(xss)
-    local ys = t_create(F_map(F.op.len, xss):sum())
+    local ys = t_create(F_sum(F_map(xss, F.op.len)))
     for i = 1, #xss do
         local xs = xss[i]
         t_move(xs, 1, #xs, #ys+1, ys)
     end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.concat = F_concat
-mt.__index.concat = F_concat
-
-function mt.__concat(xs1, xs2)
-    return F_concat{xs1, xs2}
-end
 
 --[[@@@
 ```lua
 F.flatten(xs, [leaf])
-xs:flatten([leaf])
 ```
 > Returns a flat list with all elements recursively taken from xs.
   The optional `leaf` parameter is a predicate that can stop `flatten` on some kind of nodes.
@@ -1356,8 +1386,7 @@ do
 
 local function default_leaf(x)
     -- by default, a table is a leaf if it has a metatable and is not an F' list
-    local xmt = getmetatable(x)
-    return xmt and xmt ~= mt
+    return getmetatable(x) ~= nil
 end
 
 F_flatten = function(xs, leaf)
@@ -1374,17 +1403,15 @@ F_flatten = function(xs, leaf)
         end
     end
     f(xs)
-    return setmetatable(zs, mt)
+    return zs
 end
 F.flatten = F_flatten
-mt.__index.flatten = F_flatten
 
 end
 
 --[=[@@@
 ```lua
 F.str({s1, s2, ... sn}, [separator, [last_separator]])
-ss:str([separator, [last_separator]])
 ```
 > concatenates strings (separated with an optional separator) and returns a string.
 @@@]=]
@@ -1397,31 +1424,29 @@ function F.str(ss, sep, last_sep)
         return t_concat(ss, sep)
     end
 end
-mt.__index.str = F.str
 
 --[[@@@
 ```lua
-F.from_set(f, ks)
-ks:from_set(f)
+F.from_set(ks, [f])
 ```
 > Build a map from a set of keys and a function which for each key computes its value.
+> The default `f` value is `F.const(true)` to just build a set of keys.
 @@@]]
 
-F_from_set = function(f, ks)
+F_from_set = function(ks, f)
+    f = f or F.const(true)
     local t = t_create(0, #ks)
     for i = 1, #ks do
         local k = ks[i]
         t[k] = f(k)
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.from_set = F_from_set
-mt.__index.from_set = function(ks, f) return F_from_set(f, ks) end
 
 --[[@@@
 ```lua
 F.from_list(kvs)
-kvs:from_list()
 ```
 > Build a map from a list of key/value pairs.
 @@@]]
@@ -1432,9 +1457,8 @@ function F.from_list(kvs)
         local k, v = t_unpack(kvs[i])
         t[k] = v
     end
-    return setmetatable(t, mt)
+    return t
 end
-mt.__index.from_list = F.from_list
 
 --[[------------------------------------------------------------------------@@@
 ## Iterators
@@ -1443,16 +1467,13 @@ mt.__index.from_list = F.from_list
 --[[@@@
 ```lua
 F.pairs(t, [comp_lt])
-t:pairs([comp_lt])
 F.ipairs(xs, [comp_lt])
-xs:ipairs([comp_lt])
 ```
 > behave like the Lua `pairs` and `ipairs` iterators.
 > `F.pairs` sorts keys using the function `comp_lt` or the default `<=` operator for keys (`F.op.klt`).
 @@@]]
 
 F.ipairs = ipairs
-mt.__index.ipairs = ipairs
 
 F_pairs = function(t, comp_lt)
     local ks = F_keys(t, comp_lt)
@@ -1464,16 +1485,12 @@ F_pairs = function(t, comp_lt)
     end
 end
 F.pairs = F_pairs
-mt.__index.pairs = F_pairs
 
 --[[@@@
 ```lua
 F.keys(t, [comp_lt])
-t:keys([comp_lt])
 F.values(t, [comp_lt])
-t:values([comp_lt])
 F.items(t, [comp_lt])
-t:items([comp_lt])
 ```
 > returns the list of keys, values or pairs of keys/values (same order than F.pairs).
 @@@]]
@@ -1483,28 +1500,23 @@ F_keys = function(t, comp_lt)
     local ks = {}
     for k, _ in pairs(t) do ks[#ks+1] = k end
     t_sort(ks, comp_lt)
-    return setmetatable(ks, mt)
+    return ks
 end
 F.keys = F_keys
-mt.__index.keys = F_keys
 
 function F.values(t, comp_lt)
     local ks = F_keys(t, comp_lt)
     local vs = t_create(#ks)
     for i = 1, #ks do vs[i] = t[ks[i]] end
-    return setmetatable(vs, mt)
+    return vs
 end
-mt.__index.values = F.values
 
 function F.items(t, comp_lt)
     local ks = F_keys(t, comp_lt)
     local kvs = t_create(#ks)
-    for i = 1, #ks do
-        local k = ks[i]
-        kvs[i] = setmetatable({k, t[k]}, mt) end
-    return setmetatable(kvs, mt)
+    for i = 1, #ks do local k = ks[i]; kvs[i] = {k, t[k]} end
+    return kvs
 end
-mt.__index.items = F.items
 
 --[[------------------------------------------------------------------------@@@
 ## Table extraction
@@ -1513,258 +1525,225 @@ mt.__index.items = F.items
 --[[@@@
 ```lua
 F.head(xs)
-xs:head()
 F.last(xs)
-xs:last()
 ```
 > returns the first element (head) or the last element (last) of a list.
 @@@]]
 
 F_head = function(xs) return xs[1] end
 F.head = F_head
-mt.__index.head = F.head
 
 F_last = function(xs) return xs[#xs] end
 F.last = F_last
-mt.__index.last = F.last
 
 --[[@@@
 ```lua
 F.tail(xs)
-xs:tail()
 F.init(xs)
-xs:init()
 ```
 > returns the list after the head (tail) or before the last element (init).
 @@@]]
 
 F_tail = function(xs)
     local tail = t_move(xs, 2, #xs, 1, {})
-    return setmetatable(tail, mt)
+    return tail
 end
 F.tail = F_tail
-mt.__index.tail = F_tail
 
 F_init = function(xs)
     local init = t_move(xs, 1, #xs-1, 1, {})
-    return setmetatable(init, mt)
+    return init
 end
 F.init = F_init
-mt.__index.init = F_init
 
 --[[@@@
 ```lua
 F.uncons(xs)
-xs:uncons()
 ```
 > returns the head and the tail of a list.
 @@@]]
 
 function F.uncons(xs) return F_head(xs), F_tail(xs) end
-mt.__index.uncons = F.uncons
 
 --[[@@@
 ```lua
 F.unpack(xs, [ i, [j] ])
-xs:unpack([ i, [j] ])
 ```
 > returns the elements of xs between indices i and j
 @@@]]
 
 F.unpack = table.unpack
-mt.__index.unpack = table.unpack
 
 --[[@@@
 ```lua
-F.take(n, xs)
-xs:take(n)
+F.take(xs, n)
 ```
 > Returns the prefix of xs of length n.
 @@@]]
 
-F_take = function(n, xs)
+F_take = function(xs, n)
     local ys = t_move(xs, 1, n, 1, {})
-    return setmetatable(ys, mt)
+    return ys
 end
 F.take = F_take
-mt.__index.take = function(xs, n) return F_take(n, xs) end
 
 --[[@@@
 ```lua
-F.drop(n, xs)
-xs:drop(n)
+F.drop(xs, n)
 ```
 > Returns the suffix of xs after the first n elements.
 @@@]]
 
-F_drop = function(n, xs)
+F_drop = function(xs, n)
     local ys = t_move(xs, n+1, #xs, 1, {})
-    return setmetatable(ys, mt)
+    return ys
 end
 F.drop = F_drop
-mt.__index.drop = function(xs, n) return F_drop(n, xs) end
 
 --[[@@@
 ```lua
-F.split_at(n, xs)
-xs:split_at(n)
+F.split_at(xs, n)
 ```
 > Returns a tuple where first element is xs prefix of length n and second element is the remainder of the list.
 @@@]]
 
 do
 
-local function F_split_at(n, xs)
-    return F_take(n, xs), F_drop(n, xs)
+local function F_split_at(xs, n)
+    return F_take(xs, n), F_drop(xs, n)
 end
 F.split_at = F_split_at
-mt.__index.split_at = function(xs, n) return F_split_at(n, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.take_while(p, xs)
-xs:take_while(p)
+F.take_while(xs, p)
 ```
 > Returns the longest prefix (possibly empty) of xs of elements that satisfy p.
 @@@]]
 
-F_take_while = function(p, xs)
+F_take_while = function(xs, p)
     local i = 1
     while i <= #xs and p(xs[i]) do i = i+1 end
     local ys = t_move(xs, 1, i-1, 1, {})
-    return setmetatable(ys, mt)
+    return ys
 end
 F.take_while = F_take_while
-mt.__index.take_while = function(xs, p) return F_take_while(p, xs) end
 
 --[[@@@
 ```lua
-F.drop_while(p, xs)
-xs:drop_while(p)
+F.drop_while(xs, p)
 ```
-> Returns the suffix remaining after `take_while(p, xs)`{.lua}.
+> Returns the suffix remaining after `take_while(xs, p)`{.lua}.
 @@@]]
 
-F_drop_while = function(p, xs)
+F_drop_while = function(xs, p)
     local i = 1
     while i <= #xs and p(xs[i]) do i = i+1 end
     local zs = t_move(xs, i, #xs, 1, {})
-    return setmetatable(zs, mt)
+    return zs
 end
 F.drop_while = F_drop_while
-mt.__index.drop_while = function(xs, p) return F_drop_while(p, xs) end
 
 --[[@@@
 ```lua
-F.drop_while_end(p, xs)
-xs:drop_while_end(p)
+F.drop_while_end(xs, p)
 ```
 > Drops the largest suffix of a list in which the given predicate holds for all elements.
 @@@]]
 
-F_drop_while_end = function(p, xs)
+F_drop_while_end = function(xs, p)
     local i = #xs
     while i > 0 and p(xs[i]) do i = i-1 end
     local zs = t_move(xs, 1, i, 1, {})
-    return setmetatable(zs, mt)
+    return zs
 end
 F.drop_while_end = F_drop_while_end
-mt.__index.drop_while_end = function(xs, p) return F_drop_while_end(p, xs) end
 
 --[[@@@
 ```lua
-F.span(p, xs)
-xs:span(p)
+F.span(xs, p)
 ```
 > Returns a tuple where first element is longest prefix (possibly empty) of xs of elements that satisfy p and second element is the remainder of the list.
 @@@]]
 
 do
 
-local function F_span(p, xs)
+local function F_span(xs, p)
     local i = 1
     while i <= #xs and p(xs[i]) do i = i+1 end
     local ys = t_move(xs, 1, i-1, 1, {})
     local zs = t_move(xs, i, #xs, 1, {})
-    return setmetatable(ys, mt), setmetatable(zs, mt)
+    return ys, zs
 end
 F.span = F_span
-mt.__index.span = function(xs, p) return F_span(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.break_(p, xs)
-xs:break_(p)
+F.break_(xs, p)
 ```
 > Returns a tuple where first element is longest prefix (possibly empty) of xs of elements that do not satisfy p and second element is the remainder of the list.
 @@@]]
 
 do
 
-local function F_break(p, xs)
+local function F_break(xs, p)
     local i = 1
     while i <= #xs and not p(xs[i]) do i = i+1 end
     local ys = t_move(xs, 1, i-1, 1, {})
     local zs = t_move(xs, i, #xs, 1, {})
-    return setmetatable(ys, mt), setmetatable(zs, mt)
+    return ys, zs
 end
 F.break_ = F_break
-mt.__index.break_ = function(xs, p) return F_break(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.strip_prefix(prefix, xs)
-xs:strip_prefix(prefix)
+F.strip_prefix(xs, prefix)
 ```
 > Drops the given prefix from a list.
 @@@]]
 
 do
 
-local function F_strip_prefix(prefix, xs)
+local function F_strip_prefix(xs, prefix)
     for i = 1, #prefix do
         if xs[i] ~= prefix[i] then return nil end
     end
     local ys = t_move(xs, #prefix+1, #xs, 1, {})
-    return setmetatable(ys, mt)
+    return ys
 end
 F.strip_prefix = F_strip_prefix
-mt.__index.strip_prefix = function(xs, prefix) return F_strip_prefix(prefix, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.strip_suffix(suffix, xs)
-xs:strip_suffix(suffix)
+F.strip_suffix(xs, suffix, xs)
 ```
 > Drops the given suffix from a list.
 @@@]]
 
 do
 
-local function F_strip_suffix(suffix, xs)
+local function F_strip_suffix(xs, suffix)
     for i = 1, #suffix do
         if xs[#xs-#suffix+i] ~= suffix[i] then return nil end
     end
     local ys = t_move(xs, 1, #xs-#suffix, 1, {})
-    return setmetatable(ys, mt)
+    return ys
 end
 F.strip_suffix = F_strip_suffix
-mt.__index.strip_suffix = function(xs, suffix) return F_strip_suffix(suffix, xs) end
 
 end
 
 --[[@@@
 ```lua
 F.group(xs, [comp_eq])
-xs:group([comp_eq])
 ```
 > Returns a list of lists such that the concatenation of the result is equal to the argument. Moreover, each sublist in the result contains only equal elements.
 @@@]]
@@ -1772,7 +1751,7 @@ xs:group([comp_eq])
 function F.group(xs, comp_eq)
     comp_eq = comp_eq or F_op_eq
     local yss = {}
-    if #xs == 0 then return setmetatable(yss, mt) end
+    if #xs == 0 then return yss end
     local y = xs[1]
     local ys = {y}
     for i = 2, #xs do
@@ -1780,20 +1759,18 @@ function F.group(xs, comp_eq)
         if comp_eq(x, y) then
             ys[#ys+1] = x
         else
-            yss[#yss+1] = setmetatable(ys, mt)
+            yss[#yss+1] = ys
             y = x
             ys = {y}
         end
     end
-    yss[#yss+1] = setmetatable(ys, mt)
-    return setmetatable(yss, mt)
+    yss[#yss+1] = ys
+    return yss
 end
-mt.__index.group = F.group
 
 --[[@@@
 ```lua
 F.inits(xs)
-xs:inits()
 ```
 > Returns all initial segments of the argument, shortest first.
 @@@]]
@@ -1802,16 +1779,14 @@ function F.inits(xs)
     local yss = t_create(#xs+1)
     for i = 0, #xs do
         local ys = t_move(xs, 1, i, 1, {})
-        yss[#yss+1] = setmetatable(ys, mt)
+        yss[#yss+1] = ys
     end
-    return setmetatable(yss, mt)
+    return yss
 end
-mt.__index.inits = F.inits
 
 --[[@@@
 ```lua
 F.tails(xs)
-xs:tails()
 ```
 > Returns all final segments of the argument, longest first.
 @@@]]
@@ -1820,16 +1795,14 @@ function F.tails(xs)
     local yss = t_create(#xs+1)
     for i = 1, #xs+1 do
         local ys = t_move(xs, i, #xs, 1, {})
-        yss[#yss+1] = setmetatable(ys, mt)
+        yss[#yss+1] = ys
     end
-    return setmetatable(yss, mt)
+    return yss
 end
-mt.__index.tails = F.tails
 
 --[[@@@
 ```lua
 F.sub(xs, i, [j])
-xs:sub(i, [j])
 ```
 > Returns the sublist of `xs` that starts at `i` and continues until `j`.
 > `i` and `j` can be negative (see `string.sub`).
@@ -1844,9 +1817,8 @@ function F.sub(xs, i, j)
     for k = i, j do
         ys[#ys+1] = xs[k]
     end
-    return setmetatable(ys, mt)
+    return ys
 end
-mt.__index.sub = F.sub
 
 --[[------------------------------------------------------------------------@@@
 ## Predicates
@@ -1855,7 +1827,6 @@ mt.__index.sub = F.sub
 --[[@@@
 ```lua
 F.is_prefix_of(prefix, xs)
-prefix:is_prefix_of(xs)
 ```
 > Returns `true` iff `xs` starts with `prefix`
 @@@]]
@@ -1867,12 +1838,10 @@ F_is_prefix_of = function(prefix, xs)
     return true
 end
 F.is_prefix_of = F_is_prefix_of
-mt.__index.is_prefix_of = F_is_prefix_of
 
 --[[@@@
 ```lua
 F.is_suffix_of(suffix, xs)
-suffix:is_suffix_of(xs)
 ```
 > Returns `true` iff `xs` ends with `suffix`
 @@@]]
@@ -1884,12 +1853,10 @@ F_is_suffix_of = function(suffix, xs)
     return true
 end
 F.is_suffix_of = F_is_suffix_of
-mt.__index.is_suffix_of = F_is_suffix_of
 
 --[[@@@
 ```lua
 F.is_infix_of(infix, xs)
-infix:is_infix_of(xs)
 ```
 > Returns `true` iff `xs` contains `infix`
 @@@]]
@@ -1905,45 +1872,37 @@ F_is_infix_of = function(infix, xs)
     return false
 end
 F.is_infix_of = F_is_infix_of
-mt.__index.is_infix_of = F_is_infix_of
 
 --[[@@@
 ```lua
 F.has_prefix(xs, prefix)
-xs:has_prefix(prefix)
 ```
 > Returns `true` iff `xs` starts with `prefix`
 @@@]]
 
 F.has_prefix = function(xs, prefix) return F_is_prefix_of(prefix, xs) end
-mt.__index.has_prefix = F.has_prefix
 
 --[[@@@
 ```lua
 F.has_suffix(xs, suffix)
-xs:has_suffix(suffix)
 ```
 > Returns `true` iff `xs` ends with `suffix`
 @@@]]
 
 F.has_suffix = function(xs, suffix) return F_is_suffix_of(suffix, xs) end
-mt.__index.has_suffix = F.has_suffix
 
 --[[@@@
 ```lua
 F.has_infix(xs, infix)
-xs:has_infix(infix)
 ```
 > Returns `true` iff `xs` caontains `infix`
 @@@]]
 
 F.has_infix = function(xs, infix) return F_is_infix_of(infix, xs) end
-mt.__index.has_infix = F.has_infix
 
 --[[@@@
 ```lua
 F.is_subsequence_of(seq, xs)
-seq:is_subsequence_of(xs)
 ```
 > Returns `true` if all the elements of the first list occur, in order, in the second. The elements do not have to occur consecutively.
 @@@]]
@@ -1961,12 +1920,10 @@ function  F.is_subsequence_of(seq, xs, comp_eq)
     end
     return false
 end
-mt.__index.is_subsequence_of = F.is_subsequence_of
 
 --[[@@@
 ```lua
 F.is_submap_of(t1, t2)
-t1:is_submap_of(t2)
 ```
 > returns true if all keys in t1 are in t2.
 @@@]]
@@ -1977,12 +1934,10 @@ function F.is_submap_of(t1, t2)
     end
     return true
 end
-mt.__index.is_submap_of = F.is_submap_of
 
 --[[@@@
 ```lua
 F.map_contains(t1, t2)
-t1:map_contains(t2)
 ```
 > returns true if all keys in t2 are in t1.
 @@@]]
@@ -1993,12 +1948,10 @@ function F.map_contains(t1, t2)
     end
     return true
 end
-mt.__index.map_contains = F.map_contains
 
 --[[@@@
 ```lua
 F.is_proper_submap_of(t1, t2)
-t1:is_proper_submap_of(t2)
 ```
 > returns true if all keys in t1 are in t2 and t1 keys and t2 keys are different.
 @@@]]
@@ -2012,12 +1965,10 @@ function F.is_proper_submap_of(t1, t2)
     end
     return false
 end
-mt.__index.is_proper_submap_of = F.is_proper_submap_of
 
 --[[@@@
 ```lua
 F.map_strictly_contains(t1, t2)
-t1:map_strictly_contains(t2)
 ```
 > returns true if all keys in t2 are in t1.
 @@@]]
@@ -2031,7 +1982,6 @@ function F.map_strictly_contains(t1, t2)
     end
     return false
 end
-mt.__index.map_strictly_contains = F.map_strictly_contains
 
 --[[------------------------------------------------------------------------@@@
 ## Searching
@@ -2039,15 +1989,14 @@ mt.__index.map_strictly_contains = F.map_strictly_contains
 
 --[[@@@
 ```lua
-F.elem(x, xs, [comp_eq])
-xs:elem(x, [comp_eq])
+F.elem(xs, x, [comp_eq])
 ```
 > Returns `true` if x occurs in xs (using the optional comp_eq function).
 @@@]]
 
 do
 
-local F_elem = function(x, xs, comp_eq)
+local F_elem = function(xs, x, comp_eq)
     comp_eq = comp_eq or F_op_eq
     for i = 1, #xs do
         if comp_eq(xs[i], x) then return true end
@@ -2055,21 +2004,19 @@ local F_elem = function(x, xs, comp_eq)
     return false
 end
 F.elem = F_elem
-mt.__index.elem = function(xs, x, comp_eq) return F_elem(x, xs, comp_eq) end
 
 end
 
 --[[@@@
 ```lua
-F.not_elem(x, xs, [comp_eq])
-xs:not_elem(x, [comp_eq])
+F.not_elem(xs, x, [comp_eq])
 ```
 > Returns `true` if x does not occur in xs (using the optional comp_eq function).
 @@@]]
 
 do
 
-local function F_not_elem(x, xs, comp_eq)
+local function F_not_elem(xs, x, comp_eq)
     comp_eq = comp_eq or F_op_eq
     for i = 1, #xs do
         if comp_eq(xs[i], x) then return false end
@@ -2077,21 +2024,19 @@ local function F_not_elem(x, xs, comp_eq)
     return true
 end
 F.not_elem = F_not_elem
-mt.__index.not_elem = function(xs, x, comp_eq) return F_not_elem(x, xs, comp_eq) end
 
 end
 
 --[[@@@
 ```lua
-F.lookup(x, xys, [comp_eq])
-xys:lookup(x, [comp_eq])
+F.lookup(xys, x, [comp_eq])
 ```
 > Looks up a key `x` in an association list (using the optional comp_eq function).
 @@@]]
 
 do
 
-local function F_lookup(x, xys, comp_eq)
+local function F_lookup(xys, x, comp_eq)
     comp_eq = comp_eq or F_op_eq
     for i = 1, #xys do
         if comp_eq(xys[i][1], x) then return xys[i][2] end
@@ -2099,21 +2044,19 @@ local function F_lookup(x, xys, comp_eq)
     return nil
 end
 F.lookup = F_lookup
-mt.__index.lookup = function(xys, x, comp_eq) return F_lookup(x, xys, comp_eq) end
 
 end
 
 --[[@@@
 ```lua
-F.find(p, xs)
-xs:find(p)
+F.find(xs, p)
 ```
 > Returns the leftmost element of xs matching the predicate p.
 @@@]]
 
 do
 
-local function F_find(p, xs)
+local function F_find(xs, p)
     for i = 1, #xs do
         local x = xs[i]
         if p(x) then return x end
@@ -2121,43 +2064,34 @@ local function F_find(p, xs)
     return nil
 end
 F.find = F_find
-mt.__index.find = function(xs, p) return F_find(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.filter(p, xs)
-xs:filter(p)
+F.filter(xs, p)
 ```
 > Returns the list of those elements that satisfy the predicate p(x).
 @@@]]
 
-local function F_filter(p, xs)
+local function F_filter(xs, p)
     local ys = {}
     for i = 1, #xs do
         local x = xs[i]
         if p(x) then ys[#ys+1] = x end
     end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.filter = F_filter
-mt.__index.filter = function(xs, p) return F_filter(p, xs) end
 
 --[[@@@
 ```lua
-F.filter_eq(y, xs)
-xs:filter_eq(y)
-F.filter_ne(y, xs)
-xs:filter_ne(y)
-F.filter_lt(y, xs)
-xs:filter_lt(y)
-F.filter_le(y, xs)
-xs:filter_le(y)
-F.filter_gt(y, xs)
-xs:filter_gt(y)
-F.filter_ge(y, xs)
-xs:filter_ge(y)
+F.filter_eq(xs, y)
+F.filter_ne(xs, y)
+F.filter_lt(xs, y)
+F.filter_le(xs, y)
+F.filter_gt(xs, y)
+F.filter_ge(xs, y)
 ```
 > Returns the list of those elements that satisfy the predicate
   F.op.eq(x, y), f.op.ne(x, y), f.op.lt(x, y), f.op.le(x, y), f.op.gt(x, y), f.op.ge(x, y).
@@ -2165,18 +2099,12 @@ xs:filter_ge(y)
 
 --[[@@@
 ```lua
-F.filter_ueq(y, xs)
-xs:filter_ueq(y)
-F.filter_une(y, xs)
-xs:filter_une(y)
-F.filter_ult(y, xs)
-xs:filter_ult(y)
-F.filter_ule(y, xs)
-xs:filter_ule(y)
-F.filter_ugt(y, xs)
-xs:filter_ugt(y)
-F.filter_uge(y, xs)
-xs:filter_uge(y)
+F.filter_ueq(xs, y)
+F.filter_une(xs, y)
+F.filter_ult(xs, y)
+F.filter_ule(xs, y)
+F.filter_ugt(xs, y)
+F.filter_uge(xs, y)
 ```
 > Returns the list of those elements that satisfy the predicate
   F.op.ueq(x, y), f.op.une(x, y), f.op.ult(x, y), f.op.ule(x, y), f.op.ugt(x, y), f.op.uge(x, y).
@@ -2184,18 +2112,12 @@ xs:filter_uge(y)
 
 --[[@@@
 ```lua
-F.filter_keq(y, xs)
-xs:filter_keq(y)
-F.filter_kne(y, xs)
-xs:filter_kne(y)
-F.filter_klt(y, xs)
-xs:filter_klt(y)
-F.filter_kle(y, xs)
-xs:filter_kle(y)
-F.filter_kgt(y, xs)
-xs:filter_kgt(y)
-F.filter_kge(y, xs)
-xs:filter_kge(y)
+F.filter_keq(xs, y)
+F.filter_kne(xs, y)
+F.filter_klt(xs, y)
+F.filter_kle(xs, y)
+F.filter_kgt(xs, y)
+F.filter_kge(xs, y)
 ```
 > Returns the list of those elements that satisfy the predicate
   F.op.keq(x, y), f.op.kne(x, y), f.op.klt(x, y), f.op.kle(x, y), f.op.kgt(x, y), f.op.kge(x, y).
@@ -2204,38 +2126,34 @@ xs:filter_kge(y)
 for _, op in ipairs{"eq", "ne", "lt", "le", "gt", "ge"} do
     for _, t in ipairs{"", "u", "k"} do
         local f = F.op[t..op]
-        F["filter_"..t..op]          = function(y, xs) return F_filter(function(x) return f(x, y) end, xs) end
-        mt.__index["filter_"..t..op] = function(xs, y) return F_filter(function(x) return f(x, y) end, xs) end
+        F["filter_"..t..op] = function(xs, y) return F_filter(xs, function(x) return f(x, y) end) end
     end
 end
 
 --[[@@@
 ```lua
-F.filteri(p, xs)
-xs:filteri(p)
+F.filteri(xs, p)
 ```
 > Returns the list of those elements that satisfy the predicate p(i, x).
 @@@]]
 
 do
 
-local function F_filteri(p, xs)
+local function F_filteri(xs, p)
     local ys = {}
     for i = 1, #xs do
         local x = xs[i]
         if p(i, x) then ys[#ys+1] = x end
     end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.filteri = F_filteri
-mt.__index.filteri = function(xs, p) return F_filteri(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.filter2t(p, xs)
-xs:filter2t(p)
+F.filter2t(xs, p)
 ```
 > filters the elements of `xs` with `p` and returns the table `{p(xs[1])=xs[1], p(xs[2])=xs[2], ...}`
 > where `p(x)` is a predicate that returns the key for `x` in the returned table (`nil` to reject `x`).
@@ -2243,24 +2161,22 @@ xs:filter2t(p)
 
 do
 
-local function F_filter2t(p, xs)
+local function F_filter2t(xs, p)
     local t = {}
     for i = 1, #xs do
         local v = xs[i]
         local k = p(v)
         if k~=nil then rawset(t, k, v) end
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.filter2t = F_filter2t
-mt.__index.filter2t = function(xs, p) return F_filter2t(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.filteri2t(p, xs)
-xs:filteri2t(p)
+F.filteri2t(xs, p)
 ```
 > filters the elements of `xs` with `p` and returns the table `{p(1, xs[1])=xs[1], p(2, xs[2])=xs[2], ...}`
 > where `p(i, x)` is a predicate that returns the key for `x` in the returned table (`nil` to reject `x`).
@@ -2268,288 +2184,258 @@ xs:filteri2t(p)
 
 do
 
-local function F_filteri2t(p, xs)
+local function F_filteri2t(xs, p)
     local t = {}
     for i = 1, #xs do
         local v = xs[i]
         local k = p(i, v)
         if k~=nil then rawset(t, k, v) end
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.filteri2t = F_filteri2t
-mt.__index.filteri2t = function(xs, p) return F_filteri2t(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.filtert(p, t)
-t:filtert(p)
+F.filtert(t, p)
 ```
 > Returns the table of those values that satisfy the predicate p(v).
 @@@]]
 
 do
 
-local function F_filtert(p, t)
+local function F_filtert(t, p)
     local t2 = {}
     for k, v in pairs(t) do
         if p(v) then t2[k] = v end
     end
-    return setmetatable(t2, mt)
+    return t2
 end
 F.filtert = F_filtert
-mt.__index.filtert = function(t, p) return F_filtert(p, t) end
 
 end
 
 --[[@@@
 ```lua
-F.filterk(p, t)
-t:filterk(p)
+F.filterk(t, p)
 ```
 > Returns the table of those values that satisfy the predicate p(k, v).
 @@@]]
 
-F_filterk = function(p, t)
+F_filterk = function(t, p)
     local t2 = {}
     for k, v in pairs(t) do
         if p(k, v) then t2[k] = v end
     end
-    return setmetatable(t2, mt)
+    return t2
 end
 F.filterk = F_filterk
-mt.__index.filterk = function(t, p) return F_filterk(p, t) end
-
--- filtert2a
--- filterk2a
 
 --[[@@@
 ```lua
-F.filtert2a(p, t)
-t:filtert2a(p)
+F.filtert2a(t, p)
 ```
 > filters `t` with `p` and returns the array `{t[k1], t[k2], ...}` for all `t[ki]` that satisfy `p(t[ki])`.
 @@@]]
 
 do
 
-local function F_filtert2a(p, t)
+local function F_filtert2a(t, p)
     local ys = {}
     for _, v in F_pairs(t) do
         if p(v) then ys[#ys+1] = v end
     end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.filtert2a = F_filtert2a
-mt.__index.filtert2a = function(t, p) return F_filtert2a(p, t) end
 
 end
 
 --[[@@@
 ```lua
-F.filterk2a(f, t)
-t:filterk2a(f)
+F.filterk2a(t, p)
 ```
 > filters `t` with `p` and returns the array `{t[k1], t[k2], ...}` for all `t[ki]` that satisfy `p(ki, t[ki])`.
 @@@]]
 
 do
 
-local function F_filterk2a(p, t)
+local function F_filterk2a(t, p)
     local ys = {}
     for k, v in F_pairs(t) do
         if p(k, v) then ys[#ys+1] = v end
     end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.filterk2a = F_filterk2a
-mt.__index.filterk2a = function(t, p) return F_filterk2a(p, t) end
 
 end
 
 --[[@@@
 ```lua
 F.restrict_keys(t, ks)
-t:restrict_keys(ks)
 ```
 > Restrict a map to only those keys found in a list.
 @@@]]
 
 function F.restrict_keys(t, ks)
-    local kset = F_from_set(F_const(true), ks)
+    local kset = F_from_set(ks, F_const(true))
     local function p(k, _) return kset[k] end
-    return F_filterk(p, t)
+    return F_filterk(t, p)
 end
-mt.__index.restrict_keys = F.restrict_keys
 
 --[[@@@
 ```lua
 F.without_keys(t, ks)
-t:without_keys(ks)
 ```
 > Remove all keys in a list from a map.
 @@@]]
 
 function F.without_keys(t, ks)
-    local kset = F_from_set(F_const(true), ks)
+    local kset = F_from_set(ks, F_const(true))
     local function p(k, _) return not kset[k] end
-    return F_filterk(p, t)
+    return F_filterk(t, p)
 end
-mt.__index.without_keys = F.without_keys
 
 --[[@@@
 ```lua
-F.partition(p, xs)
-xs:partition(p)
+F.partition(xs, p)
 ```
 > Returns the pair of lists of elements which do and do not satisfy the predicate, respectively.
 @@@]]
 
 do
 
-local function F_partition(p, xs)
+local function F_partition(xs, p)
     local ys = {}
     local zs = {}
     for i = 1, #xs do
         local x = xs[i]
         if p(x) then ys[#ys+1] = x else zs[#zs+1] = x end
     end
-    return setmetatable(ys, mt), setmetatable(zs, mt)
+    return ys, zs
 end
 F.partition = F_partition
-mt.__index.partition = function(xs, p) return F_partition(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.table_partition(p, t)
-t:table_partition(p)
+F.table_partition(t, p)
 ```
 > Partition the map according to a predicate. The first map contains all elements that satisfy the predicate, the second all elements that fail the predicate.
 @@@]]
 
 do
 
-local function F_table_partition(p, t)
+local function F_table_partition(t, p)
     local t1, t2 = {}, {}
     for k, v in pairs(t) do
         if p(v) then t1[k] = v else t2[k] = v end
     end
-    return setmetatable(t1, mt), setmetatable(t2, mt)
+    return t1, t2
 end
 F.table_partition = F_table_partition
-mt.__index.table_partition = function(t, p) return F_table_partition(p, t) end
 
 end
 
 --[[@@@
 ```lua
-F.table_partition_with_key(p, t)
-t:table_partition_with_key(p)
+F.table_partition_with_key(t, p)
 ```
 > Partition the map according to a predicate. The first map contains all elements that satisfy the predicate, the second all elements that fail the predicate.
 @@@]]
 
 do
 
-local function F_table_partition_with_key(p, t)
+local function F_table_partition_with_key(t, p)
     local t1, t2 = {}, {}
     for k, v in pairs(t) do
         if p(k, v) then t1[k] = v else t2[k] = v end
     end
-    return setmetatable(t1, mt), setmetatable(t2, mt)
+    return t1, t2
 end
 F.table_partition_with_key = F_table_partition_with_key
-mt.__index.table_partition_with_key = function(t, p) return F_table_partition_with_key(p, t) end
 
 end
 
 --[[@@@
 ```lua
-F.elem_index(x, xs)
-xs:elem_index(x)
+F.elem_index(xs, x)
 ```
 > Returns the index of the first element in the given list which is equal to the query element.
 @@@]]
 
 do
 
-local function F_elem_index(x, xs)
+local function F_elem_index(xs, x)
     for i = 1, #xs do
         if x == xs[i] then return i end
     end
     return nil
 end
 F.elem_index = F_elem_index
-mt.__index.elem_index = function(xs, x) return F_elem_index(x, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.elem_indices(x, xs)
-xs:elem_indices(x)
+F.elem_indices(xs, x)
 ```
 > Returns the indices of all elements equal to the query element, in ascending order.
 @@@]]
 
 do
 
-local function F_elem_indices(x, xs)
+local function F_elem_indices(xs, x)
     local indices = {}
     for i = 1, #xs do
         if x == xs[i] then indices[#indices+1] = i end
     end
-    return setmetatable(indices, mt)
+    return indices
 end
 F.elem_indices = F_elem_indices
-mt.__index.elem_indices = function(xs, x) return F_elem_indices(x, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.find_index(p, xs)
-xs:find_index(p)
+F.find_index(xs, p)
 ```
 > Returns the index of the first element in the list satisfying the predicate.
 @@@]]
 
 do
 
-local function F_find_index(p, xs)
+local function F_find_index(xs, p)
     for i = 1, #xs do
         if p(xs[i]) then return i end
     end
     return nil
 end
 F.find_index = F_find_index
-mt.__index.find_index = function(xs, p) return F_find_index(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.find_indices(p, xs)
-xs:find_indices(p)
+F.find_indices(xs, p)
 ```
 > Returns the indices of all elements satisfying the predicate, in ascending order.
 @@@]]
 
 do
 
-local function F_find_indices(p, xs)
+local function F_find_indices(xs, p)
     local indices = {}
     for i = 1, #xs do
         if p(xs[i]) then indices[#indices+1] = i end
     end
-    return setmetatable(indices, mt)
+    return indices
 end
 F.find_indices = F_find_indices
-mt.__index.find_indices = function(xs, p) return F_find_indices(p, xs) end
 
 end
 
@@ -2560,9 +2446,7 @@ end
 --[[@@@
 ```lua
 F.null(xs)
-xs:null()
 F.null(t)
-t:null("t")
 ```
 > checks wether a list or a table is empty.
 @@@]]
@@ -2571,13 +2455,11 @@ F_null = function(t)
     return next(t) == nil
 end
 F.null = F_null
-mt.__index.null = F_null
 
 --[[@@@
 ```lua
 #xs
 F.length(xs)
-xs:length()
 ```
 > Length of a list.
 @@@]]
@@ -2586,12 +2468,10 @@ F_length = function(xs)
     return #xs
 end
 F.length = F_length
-mt.__index.length = F_length
 
 --[[@@@
 ```lua
 F.size(t)
-t:size()
 ```
 > Size of a table (number of (key, value) pairs).
 @@@]]
@@ -2603,7 +2483,6 @@ function F.size(t)
     end
     return n
 end
-mt.__index.size = F.size
 
 --[[------------------------------------------------------------------------@@@
 ## Table transformations
@@ -2611,25 +2490,22 @@ mt.__index.size = F.size
 
 --[[@@@
 ```lua
-F.map(f, xs)
-xs:map(f)
+F.map(xs, f)
 ```
 > maps `f` to the elements of `xs` and returns `{f(xs[1]), f(xs[2]), ...}`
 > (`nil` values are ignored)
 @@@]]
 
-F_map = function(f, xs)
+F_map = function(xs, f)
     local ys = t_create(#xs)
     for i = 1, #xs do ys[#ys+1] = f(xs[i]) end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.map = F_map
-mt.__index.map = function(xs, f) return F_map(f, xs) end
 
 --[[@@@
 ```lua
-F.mapi(f, xs)
-xs:mapi(f)
+F.mapi(xs, f)
 ```
 > maps `f` to the indices and elements of `xs` and returns `{f(1, xs[1]), f(2, xs[2]), ...}`
 > (`nil` values are ignored)
@@ -2637,20 +2513,18 @@ xs:mapi(f)
 
 do
 
-local function F_mapi(f, xs)
+local function F_mapi(xs, f)
     local ys = t_create(#xs)
     for i = 1, #xs do ys[#ys+1] = f(i, xs[i]) end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.mapi = F_mapi
-mt.__index.mapi = function(xs, f) return F_mapi(f, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.map2t(f, xs)
-xs:map2t(f)
+F.map2t(xs, f)
 ```
 > maps `f` to the elements of `xs` and returns the table `{fk(xs[1])=fv(xs[1]), fk(xs[2])=fv(xs[2]), ...}`
 > where `f(x)` returns two values `fk(x), fv(x)` used as the keys and values of the returned table.
@@ -2659,23 +2533,21 @@ xs:map2t(f)
 
 do
 
-local function F_map2t(f, xs)
+local function F_map2t(xs, f)
     local t = {}
     for i = 1, #xs do
         local k, v = f(xs[i])
         if k~=nil then rawset(t, k, v) end
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.map2t = F_map2t
-mt.__index.map2t = function(xs, f) return F_map2t(f, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.mapi2t(f, xs)
-xs:mapi2t(f)
+F.mapi2t(xs, f)
 ```
 > maps `f` to the indices and elements of `xs` and returns `{fk(1, xs[1])=fv(1, xs[1]), fk(2, xs[2])=fv(2, xs[2]), ...}`
 > where `f(i, x)` returns two values `fk(i, x), fv(i, x)` used as the keys and values of the returned table.
@@ -2684,23 +2556,21 @@ xs:mapi2t(f)
 
 do
 
-local function F_mapi2t(f, xs)
+local function F_mapi2t(xs, f)
     local t = {}
     for i = 1, #xs do
         local k, v = f(i, xs[i])
         if k~=nil then rawset(t, k, v) end
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.mapi2t = F_mapi2t
-mt.__index.mapi2t = function(xs, f) return F_mapi2t(f, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.mapt(f, t)
-t:mapt(f)
+F.mapt(t, f)
 ```
 > maps `f` to the values of `t` and returns `{k1=f(t[k1]), k2=f(t[k2]), ...}`
 > (`nil` values are ignored)
@@ -2708,20 +2578,18 @@ t:mapt(f)
 
 do
 
-local function F_mapt(f, t)
+local function F_mapt(t, f)
     local t2 = {}
     for k, v in pairs(t) do t2[k] = f(v) end
-    return setmetatable(t2, mt)
+    return t2
 end
 F.mapt = F_mapt
-mt.__index.mapt = function(t, f) return F_mapt(f, t) end
 
 end
 
 --[[@@@
 ```lua
-F.mapk(f, t)
-t:mapk(f)
+F.mapk(t, f)
 ```
 > maps `f` to the keys and values of `t` and returns `{k1=f(k1, t[k1]), k2=f(k2, t[k2]), ...}`
 > (`nil` values are ignored)
@@ -2729,20 +2597,18 @@ t:mapk(f)
 
 do
 
-local function F_mapk(f, t)
+local function F_mapk(t, f)
     local t2 = {}
     for k, v in pairs(t) do t2[k] = f(k, v) end
-    return setmetatable(t2, mt)
+    return t2
 end
 F.mapk = F_mapk
-mt.__index.mapk = function(t, f) return F_mapk(f, t) end
 
 end
 
 --[[@@@
 ```lua
-F.mapt2a(f, t)
-t:mapt2a(f)
+F.mapt2a(t, f)
 ```
 > maps `f` to the values of `t` and returns the array `{f(t[k1]), f(t[k2]), ...}`
 > (`nil` values are ignored)
@@ -2750,20 +2616,18 @@ t:mapt2a(f)
 
 do
 
-local function F_mapt2a(f, t)
+local function F_mapt2a(t, f)
     local ys = {}
     for _, v in F_pairs(t) do ys[#ys+1] = f(v) end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.mapt2a = F_mapt2a
-mt.__index.mapt2a = function(t, f) return F_mapt2a(f, t) end
 
 end
 
 --[[@@@
 ```lua
-F.mapk2a(f, t)
-t:mapk2a(f)
+F.mapk2a(t, f)
 ```
 > maps `f` to the keys and the values of `t` and returns the array `{f(k1, t[k1]), f(k2, t[k2]), ...}`
 > (`nil` values are ignored)
@@ -2771,20 +2635,18 @@ t:mapk2a(f)
 
 do
 
-local function F_mapk2a(f, t)
+local function F_mapk2a(t, f)
     local ys = {}
     for k, v in F_pairs(t) do ys[#ys+1] = f(k, v) end
-    return setmetatable(ys, mt)
+    return ys
 end
 F.mapk2a = F_mapk2a
-mt.__index.mapk2a = function(t, f) return F_mapk2a(f, t) end
 
 end
 
 --[[@@@
 ```lua
 F.reverse(xs)
-xs:reverse()
 ```
 > reverses the order of a list
 @@@]]
@@ -2792,35 +2654,31 @@ xs:reverse()
 function F.reverse(xs)
     local ys = t_create(#xs)
     for i = #xs, 1, -1 do ys[#ys+1] = xs[i] end
-    return setmetatable(ys, mt)
+    return ys
 end
-mt.__index.reverse = F.reverse
 
 --[[@@@
 ```lua
 F.transpose(xss)
-xss:transpose()
 ```
 > Transposes the rows and columns of its argument.
 @@@]]
 
 function F.transpose(xss)
     local N = #xss
-    local M = max(t_unpack(F_map(F_length, xss)))
+    local M = max(t_unpack(F_map(xss, F_length)))
     local yss = t_create(M)
     for j = 1, M do
         local ys = t_create(N)
         for i = 1, N do ys[i] = xss[i][j] end
-        yss[j] = setmetatable(ys, mt)
+        yss[j] = ys
     end
-    return setmetatable(yss, mt)
+    return yss
 end
-mt.__index.transpose = F.transpose
 
 --[[@@@
 ```lua
-F.update(f, k, t)
-t:update(f, k)
+F.update(t, f, k)
 ```
 > Updates the value `x` at `k`. If `f(x)` is nil, the element is deleted. Otherwise the key `k` is bound to the value `f(x)`.
 >
@@ -2829,19 +2687,17 @@ t:update(f, k)
 
 do
 
-local function F_update(f, k, t)
+local function F_update(t, f, k)
     t[k] = f(t[k])
     return t
 end
 F.update = F_update
-mt.__index.update = function(t, f, k) return F_update(f, k, t) end
 
 end
 
 --[[@@@
 ```lua
-F.updatek(f, k, t)
-t:updatek(f, k)
+F.updatek(t, f, k)
 ```
 > Updates the value `x` at `k`. If `f(k, x)` is nil, the element is deleted. Otherwise the key `k` is bound to the value `f(k, x)`.
 >
@@ -2850,12 +2706,11 @@ t:updatek(f, k)
 
 do
 
-local function F_updatek(f, k, t)
+local function F_updatek(t, f, k)
     t[k] = f(k, t[k])
     return t
 end
 F.updatek = F_updatek
-mt.__index.updatek = function(t, f, k) return F_updatek(f, k, t) end
 
 end
 
@@ -2866,7 +2721,6 @@ end
 --[[@@@
 ```lua
 F.foreach(xs, f)
-xs:foreach(f)
 ```
 > calls `f` with the elements of `xs` (`f(xi)` for `xi` in `xs`)
 @@@]]
@@ -2875,12 +2729,10 @@ F_foreach = function(xs, f)
     for i = 1, #xs do f(xs[i]) end
 end
 F.foreach = F_foreach
-mt.__index.foreach = F_foreach
 
 --[[@@@
 ```lua
 F.foreachi(xs, f)
-xs:foreachi(f)
 ```
 > calls `f` with the indices and elements of `xs` (`f(i, xi)` for `xi` in `xs`)
 @@@]]
@@ -2888,12 +2740,10 @@ xs:foreachi(f)
 function F.foreachi(xs, f)
     for i = 1, #xs do f(i, xs[i]) end
 end
-mt.__index.foreachi = F.foreachi
 
 --[[@@@
 ```lua
 F.foreacht(t, f)
-t:foreacht(f)
 ```
 > calls `f` with the values of `t` (`f(v)` for `v` in `t` such that `v = t[k]`)
 @@@]]
@@ -2901,12 +2751,10 @@ t:foreacht(f)
 function F.foreacht(t, f)
     for _, v in F_pairs(t) do f(v) end
 end
-mt.__index.foreacht = F.foreacht
 
 --[[@@@
 ```lua
 F.foreachk(t, f)
-t:foreachk(f)
 ```
 > calls `f` with the keys and values of `t` (`f(k, v)` for (`k`, `v`) in `t` such that `v = t[k]`)
 @@@]]
@@ -2914,7 +2762,6 @@ t:foreachk(f)
 function F.foreachk(t, f)
     for k, v in F_pairs(t) do f(k, v) end
 end
-mt.__index.foreachk = F.foreachk
 
 --[[------------------------------------------------------------------------@@@
 ## Table reductions (folds)
@@ -2922,57 +2769,52 @@ mt.__index.foreachk = F.foreachk
 
 --[[@@@
 ```lua
-F.fold(f, x, xs)
-xs:fold(f, x)
+F.fold(xs, f, x)
 ```
 > Left-associative fold of a list (`f(...f(f(x, xs[1]), xs[2]), ...)`).
 @@@]]
 
 do
 
-local function F_fold(fzx, z, xs)
+local function F_fold(xs, fzx, z)
     for i = 1, #xs do
         z = fzx(z, xs[i])
     end
     return z
 end
 F.fold = F_fold
-mt.__index.fold = function(xs, fzx, z) return F_fold(fzx, z, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.foldi(f, x, xs)
-xs:foldi(f, x)
+F.foldi(xs, f, x)
 ```
 > Left-associative fold of a list (`f(...f(f(x, 1, xs[1]), 2, xs[2]), ...)`).
 @@@]]
 
 do
 
-local function F_foldi(fzx, z, xs)
+local function F_foldi(xs, fzx, z)
     for i = 1, #xs do
         z = fzx(z, i, xs[i])
     end
     return z
 end
 F.foldi = F_foldi
-mt.__index.foldi = function(xs, fzx, z) return F_foldi(fzx, z, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.fold1(f, xs)
-xs:fold1(f)
+F.fold1(xs, f)
 ```
 > Left-associative fold of a list, the initial value is `xs[1]`.
 @@@]]
 
 do
 
-local function F_fold1(fzx, xs)
+local function F_fold1(xs, fzx)
     local z = xs[1]
     for i = 2, #xs do
         z = fzx(z, xs[i])
@@ -2980,56 +2822,50 @@ local function F_fold1(fzx, xs)
     return z
 end
 F.fold1 = F_fold1
-mt.__index.fold1 = function(xs, fzx) return F_fold1(fzx, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.foldt(f, x, t)
-t:foldt(f, x)
+F.foldt(t, f, x)
 ```
 > Left-associative fold of a table (in the order given by F.pairs).
 @@@]]
 
 do
 
-local function F_foldt(fzx, z, t)
+local function F_foldt(t, fzx, z)
     for _, v in F_pairs(t) do
         z = fzx(z, v)
     end
     return z
 end
 F.foldt = F_foldt
-mt.__index.foldt = function(t, fzx, z) return F_foldt(fzx, z, t) end
 
 end
 
 --[[@@@
 ```lua
-F.foldk(f, x, t)
-t:foldk(f, x)
+F.foldk(t, f, x)
 ```
 > Left-associative fold of a table (in the order given by F.pairs).
 @@@]]
 
 do
 
-local function F_foldk(fzx, z, t)
+local function F_foldk(t, fzx, z)
     for k, v in F_pairs(t) do
         z = fzx(z, k, v)
     end
     return z
 end
 F.foldk = F_foldk
-mt.__index.foldk = function(t, fzx, z) return F_foldk(fzx, z, t) end
 
 end
 
 --[[@@@
 ```lua
 F.land(bs)
-bs:land()
 ```
 > Returns the conjunction of a container of booleans.
 @@@]]
@@ -3038,12 +2874,10 @@ function F.land(bs)
     for i = 1, #bs do if not bs[i] then return false end end
     return true
 end
-mt.__index.land = F.land
 
 --[[@@@
 ```lua
 F.lor(bs)
-bs:lor()
 ```
 > Returns the disjunction of a container of booleans.
 @@@]]
@@ -3052,65 +2886,58 @@ function F.lor(bs)
     for i = 1, #bs do if bs[i] then return true end end
     return false
 end
-mt.__index.lor = F.lor
 
 --[[@@@
 ```lua
-F.any(p, xs)
-xs:any(p)
+F.any(xs, p)
 ```
 > Determines whether any element of the structure satisfies the predicate.
 @@@]]
 
 do
 
-local function F_any(p, xs)
+local function F_any(xs, p)
     for i = 1, #xs do if p(xs[i]) then return true end end
     return false
 end
 F.any = F_any
-mt.__index.any = function(xs, p) return F_any(p, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.all(p, xs)
-xs:all(p)
+F.all(xs, p)
 ```
 > Determines whether all elements of the structure satisfy the predicate.
 @@@]]
 
 do
 
-local function F_all(p, xs)
+local function F_all(xs, p)
     for i = 1, #xs do if not p(xs[i]) then return false end end
     return true
 end
 F.all = F_all
-mt.__index.all = function(xs, p) return F_all(p, xs) end
 
 end
 
 --[[@@@
 ```lua
 F.sum(xs)
-xs:sum()
 ```
 > Returns the sum of the numbers of a structure.
 @@@]]
 
-function F.sum(xs)
+F_sum = function(xs)
     local s = 0
     for i = 1, #xs do s = s + xs[i] end
     return s
 end
-mt.__index.sum = F.sum
+F.sum = F_sum
 
 --[[@@@
 ```lua
 F.product(xs)
-xs:product()
 ```
 > Returns the product of the numbers of a structure.
 @@@]]
@@ -3120,12 +2947,10 @@ function F.product(xs)
     for i = 1, #xs do p = p * xs[i] end
     return p
 end
-mt.__index.product = F.product
 
 --[[@@@
 ```lua
 F.maximum(xs, [comp_lt])
-xs:maximum([comp_lt])
 ```
 > The largest element of a non-empty structure, according to the optional comparison function.
 @@@]]
@@ -3139,12 +2964,10 @@ function F.maximum(xs, comp_lt)
     end
     return xmax
 end
-mt.__index.maximum = F.maximum
 
 --[[@@@
 ```lua
 F.minimum(xs, [comp_lt])
-xs:minimum([comp_lt])
 ```
 > The least element of a non-empty structure, according to the optional comparison function.
 @@@]]
@@ -3159,70 +2982,63 @@ F_minimum = function(xs, comp_lt)
     return min
 end
 F.minimum = F_minimum
-mt.__index.minimum = F_minimum
 
 --[[@@@
 ```lua
-F.scan(f, x, xs)
-xs:scan(f, x)
+F.scan(xs, f, x)
 ```
 > Similar to `fold` but returns a list of successive reduced values from the left.
 @@@]]
 
 do
 
-local function F_scan(fzx, z, xs)
+local function F_scan(xs, fzx, z)
     local zs = {z}
     for i = 1, #xs do
         z = fzx(z, xs[i])
         zs[#zs+1] = z
     end
-    return setmetatable(zs, mt)
+    return zs
 end
 F.scan = F_scan
-mt.__index.scan = function(xs, fzx, z) return F_scan(fzx, z, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.scan1(f, xs)
-xs:scan1(f)
+F.scan1(xs, f)
 ```
 > Like `scan` but the initial value is `xs[1]`.
 @@@]]
 
 do
 
-local function F_scan1(fzx, xs)
+local function F_scan1(xs, fzx)
     local z = xs[1]
     local zs = {z}
     for i = 2, #xs do
         z = fzx(z, xs[i])
         zs[#zs+1] = z
     end
-    return setmetatable(zs, mt)
+    return zs
 end
 F.scan1 = F_scan1
-mt.__index.scan1 = function(xs, fzx) return F_scan1(fzx, xs) end
 
 end
 
 --[[@@@
 ```lua
-F.concat_map(f, xs)
-xs:concat_map(f)
+F.concat_map(xs, f)
 ```
 > Map a function over all the elements of a container and concatenate the resulting lists.
 @@@]]
 
 do
 
-local function F_concat_map(fx, xs)
-    return F_concat(F_map(fx, xs))
+local function F_concat_map(xs, fx)
+    return F_concat(F_map(xs, fx))
 end
 F.concat_map = F_concat_map
-mt.__index.concat_map = function(xs, fx) return F_concat_map(fx, xs) end
 
 end
 
@@ -3233,34 +3049,31 @@ end
 --[[@@@
 ```lua
 F.zip(xss, [f])
-xss:zip([f])
 ```
 > `zip` takes a list of lists and returns a list of corresponding tuples.
 @@@]]
 
 F_zip = function(xss, f)
-    local ns = F_minimum(F_map(F_length, xss))
+    local ns = F_minimum(F_map(xss, F_length))
     local yss = t_create(ns)
     if f then
         for i = 1, ns do
-            local ys = F_map(function(xs) return xs[i] end, xss)
+            local ys = F_map(xss, function(xs) return xs[i] end)
             yss[i] = f(t_unpack(ys))
         end
     else
         for i = 1, ns do
-            local ys = F_map(function(xs) return xs[i] end, xss)
+            local ys = F_map(xss, function(xs) return xs[i] end)
             yss[i] = ys
         end
     end
-    return setmetatable(yss, mt)
+    return yss
 end
 F.zip = F_zip
-mt.__index.zip = F_zip
 
 --[[@@@
 ```lua
 F.unzip(xss)
-xss:unzip()
 ```
 > Transforms a list of n-tuples into n lists
 @@@]]
@@ -3268,18 +3081,15 @@ xss:unzip()
 function F.unzip(xss)
     return t_unpack(F_zip(xss))
 end
-mt.__index.unzip = F.unzip
 
 --[[@@@
 ```lua
-F.zip_with(f, xss)
-xss:zip_with(f)
+F.zip_with(xss, f)
 ```
 > `zip_with` generalises `zip` by zipping with the function given as the first argument, instead of a tupling function.
 @@@]]
 
-function F.zip_with(f, xss) return F_zip(xss, f) end
-mt.__index.zip_with = F_zip
+F.zip_with = F_zip
 
 --[[------------------------------------------------------------------------@@@
 ## Cartesian product
@@ -3288,14 +3098,13 @@ mt.__index.zip_with = F_zip
 --[[@@@
 ```lua
 F.cross(xss, [f])
-xss:cross([f])
 ```
 > `cross` takes a list of lists and returns the Cartesian product of these lists.
 @@@]]
 
 local function F_cross(xss, f)
-    f = f or function(...) return setmetatable({...}, mt) end
-    local ts = t_create(F_map(F.op.len, xss):product())
+    f = f or t_pack
+    local ts = t_create(F_map(xss, F.op.len):product())
     local function rec(i, t)
         if i <= #xss then
             local xs = xss[i]
@@ -3308,21 +3117,18 @@ local function F_cross(xss, f)
         end
     end
     rec(1, t_create(#xss))
-    return setmetatable(ts, mt)
+    return ts
 end
 F.cross = F_cross
-mt.__index.cross = F_cross
 
 --[[@@@
 ```lua
-F.cross_with(f, xss)
-xss:cross_with(f)
+F.cross_with(xss, f)
 ```
 > `cross_with` generalises `cross` by crossing with the function given as the first argument, instead of a tupling function.
 @@@]]
 
-function F.cross_with(f, xss) return F_cross(xss, f) end
-mt.__index.cross_with = F_cross
+F.cross_with = F_cross
 
 --[[------------------------------------------------------------------------@@@
 ## Set operations
@@ -3331,7 +3137,6 @@ mt.__index.cross_with = F_cross
 --[[@@@
 ```lua
 F.nub(xs, [comp_eq])
-xs:nub([comp_eq])
 ```
 > Removes duplicate elements from a list. In particular, it keeps only the first occurrence of each element, according to the optional comp_eq function.
 @@@]]
@@ -3347,38 +3152,33 @@ function F.nub(xs, comp_eq)
         end
         if not found then ys[#ys+1] = x end
     end
-    return setmetatable(ys, mt)
+    return ys
 end
-mt.__index.nub = F.nub
 
 --[[@@@
 ```lua
-F.delete(x, xs, [comp_eq])
-xs:delete(x, [comp_eq])
+F.delete(xs, x, [comp_eq])
 ```
 > Removes the first occurrence of x from its list argument, according to the optional comp_eq function.
 @@@]]
 
 do
 
-local function F_delete(x, xs, comp_eq)
+function F.delete(xs, x, comp_eq)
     comp_eq = comp_eq or F_op_eq
     local ys = t_create(#xs)
     local i = 1
     while i <= #xs and not comp_eq(xs[i], x) do i = i+1 end
     t_move(xs, 1, i-1, 1, ys)
     t_move(xs, i+1, #xs, #ys+1, ys)
-    return setmetatable(ys, mt)
+    return ys
 end
-F.delete = F_delete
-mt.__index.delete = function(xs, x, comp_eq) return F_delete(x, xs, comp_eq) end
 
 end
 
 --[[@@@
 ```lua
 F.difference(xs, ys, [comp_eq])
-xs:difference(ys, [comp_eq])
 ```
 > Returns the list difference. In `difference(xs, ys)`{.lua} the first occurrence of each element of ys in turn (if any) has been removed from xs, according to the optional comp_eq function.
 @@@]]
@@ -3399,14 +3199,12 @@ function F.difference(xs, ys, comp_eq)
         end
         if not found then zs[#zs+1] = x end
     end
-    return setmetatable(zs, mt)
+    return zs
 end
-mt.__index.difference = F.difference
 
 --[[@@@
 ```lua
 F.union(xs, ys, [comp_eq])
-xs:union(ys, [comp_eq])
 ```
 > Returns the list union of the two lists. Duplicates, and elements of the first list, are removed from the the second list, but if the first list contains duplicates, so will the result, according to the optional comp_eq function.
 @@@]]
@@ -3422,14 +3220,12 @@ function F.union(xs, ys, comp_eq)
         end
         if not found then zs[#zs+1] = y end
     end
-    return setmetatable(zs, mt)
+    return zs
 end
-mt.__index.union = F.union
 
 --[[@@@
 ```lua
 F.intersection(xs, ys, [comp_eq])
-xs:intersection(ys, [comp_eq])
 ```
 > Returns the list intersection of two lists. If the first list contains duplicates, so will the result, according to the optional comp_eq function.
 @@@]]
@@ -3445,9 +3241,8 @@ function F.intersection(xs, ys, comp_eq)
         end
         if found then zs[#zs+1] = x end
     end
-    return setmetatable(zs, mt)
+    return zs
 end
-mt.__index.intersection = F.intersection
 
 --[[------------------------------------------------------------------------@@@
 ## Table operations
@@ -3456,9 +3251,7 @@ mt.__index.intersection = F.intersection
 --[[@@@
 ```lua
 F.merge(ts)
-ts:merge()
 F.table_union(ts)
-ts:table_union()
 ```
 > Right-biased union of tables.
 @@@]]
@@ -3468,20 +3261,16 @@ F_merge = function(ts)
     for i = 1, #ts do
         for k, v in pairs(ts[i]) do u[k] = v end
     end
-    return setmetatable(u, mt)
+    return u
 end
 F.merge = F_merge
-mt.__index.merge = F_merge
 
 F.table_union = F_merge
-mt.__index.table_union = F_merge
 
 --[[@@@
 ```lua
 F.merge_with(f, ts)
-ts:merge_with(f)
 F.table_union_with(f, ts)
-ts:table_union_with(f)
 ```
 > Right-biased union of tables with a combining function.
 @@@]]
@@ -3500,29 +3289,25 @@ local function F_merge_with(f, ts)
             end
         end
     end
-    return setmetatable(u, mt)
+    return u
 end
 F.merge_with = F_merge_with
-mt.__index.merge_with = function(ts, f) return F_merge_with(f, ts) end
 
 F.table_union_with = F_merge_with
-mt.__index.table_union_with = mt.__index.merge_with
 
 end
 
 --[[@@@
 ```lua
-F.merge_with_key(f, ts)
-ts:merge_with_key(f)
-F.table_union_with_key(f, ts)
-ts:table_union_with_key(f)
+F.merge_with_key(ts, f)
+F.table_union_with_key(ts, f)
 ```
 > Right-biased union of tables with a combining function.
 @@@]]
 
 do
 
-local function F_merge_with_key(f, ts)
+local function F_merge_with_key(ts, f)
     local u = {}
     for i = 1, #ts do
         for k, v in pairs(ts[i]) do
@@ -3534,20 +3319,17 @@ local function F_merge_with_key(f, ts)
             end
         end
     end
-    return setmetatable(u, mt)
+    return u
 end
 F.merge_with_key = F_merge_with_key
-mt.__index.merge_with_key = function(ts, f) return F_merge_with_key(f, ts) end
 
 F.table_union_with_key = F_merge_with_key
-mt.__index.table_union_with_key = mt.__index.merge_with_key
 
 end
 
 --[[@@@
 ```lua
 F.table_difference(t1, t2)
-t1:table_difference(t2)
 ```
 > Difference of two maps. Return elements of the first map not existing in the second map.
 @@@]]
@@ -3555,14 +3337,12 @@ t1:table_difference(t2)
 function F.table_difference(t1, t2)
     local t = {}
     for k, v in pairs(t1) do if t2[k] == nil then t[k] = v end end
-    return setmetatable(t, mt)
+    return t
 end
-mt.__index.table_difference = F.table_difference
 
 --[[@@@
 ```lua
 F.table_difference_with(f, t1, t2)
-t1:table_difference_with(f, t2)
 ```
 > Difference with a combining function. When two equal keys are encountered, the combining function is applied to the values of these keys.
 @@@]]
@@ -3579,24 +3359,22 @@ local function F_table_difference_with(f, t1, t2)
             t[k] = f(v1, v2)
         end
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.table_difference_with = F_table_difference_with
-mt.__index.table_difference_with = function(t1, f, t2) return F_table_difference_with(f, t1, t2) end
 
 end
 
 --[[@@@
 ```lua
-F.table_difference_with_key(f, t1, t2)
-t1:table_difference_with_key(f, t2)
+F.table_difference_with_key(t1, t2, f)
 ```
 > Union with a combining function.
 @@@]]
 
 do
 
-local function F_table_difference_with_key(f, t1, t2)
+local function F_table_difference_with_key(t1, t2, f)
     local t = {}
     for k, v1 in pairs(t1) do
         local v2 = t2[k]
@@ -3606,17 +3384,15 @@ local function F_table_difference_with_key(f, t1, t2)
             t[k] = f(k, v1, v2)
         end
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.table_difference_with_key = F_table_difference_with_key
-mt.__index.table_difference_with_key = function(t1, f, t2) return F_table_difference_with_key(f, t1, t2) end
 
 end
 
 --[[@@@
 ```lua
 F.table_intersection(t1, t2)
-t1:table_intersection(t2)
 ```
 > Intersection of two maps. Return data in the first map for the keys existing in both maps.
 @@@]]
@@ -3624,21 +3400,19 @@ t1:table_intersection(t2)
 function F.table_intersection(t1, t2)
     local t = {}
     for k, v in pairs(t1) do if t2[k] ~= nil then t[k] = v end end
-    return setmetatable(t, mt)
+    return t
 end
-mt.__index.table_intersection = F.table_intersection
 
 --[[@@@
 ```lua
-F.table_intersection_with(f, t1, t2)
-t1:table_intersection_with(f, t2)
+F.table_intersection_with(t1, t2, f)
 ```
 > Difference with a combining function. When two equal keys are encountered, the combining function is applied to the values of these keys.
 @@@]]
 
 do
 
-local function F_table_intersection_with(f, t1, t2)
+local function F_table_intersection_with(t1, t2, f)
     local t = {}
     for k, v1 in pairs(t1) do
         local v2 = t2[k]
@@ -3646,24 +3420,22 @@ local function F_table_intersection_with(f, t1, t2)
             t[k] = f(v1, v2)
         end
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.table_intersection_with = F_table_intersection_with
-mt.__index.table_intersection_with = function(t1, f, t2) return F_table_intersection_with(f, t1, t2) end
 
 end
 
 --[[@@@
 ```lua
-F.table_intersection_with_key(f, t1, t2)
-t1:table_intersection_with_key(f, t2)
+F.table_intersection_with_key(t1, t2, f)
 ```
 > Union with a combining function.
 @@@]]
 
 do
 
-local function F_table_intersection_with_key(f, t1, t2)
+local function F_table_intersection_with_key(t1, t2, f)
     local t = {}
     for k, v1 in pairs(t1) do
         local v2 = t2[k]
@@ -3671,17 +3443,15 @@ local function F_table_intersection_with_key(f, t1, t2)
             t[k] = f(k, v1, v2)
         end
     end
-    return setmetatable(t, mt)
+    return t
 end
 F.table_intersection_with_key = F_table_intersection_with_key
-mt.__index.table_intersection_with_key = function(t1, f, t2) return F_table_intersection_with_key(f, t1, t2) end
 
 end
 
 --[[@@@
 ```lua
 F.disjoint(t1, t2)
-t1:disjoint(t2)
 ```
 > Check the intersection of two maps is empty.
 @@@]]
@@ -3690,12 +3460,10 @@ function F.disjoint(t1, t2)
     for k, _ in pairs(t1) do if t2[k] ~= nil then return false end end
     return true
 end
-mt.__index.disjoint = F.disjoint
 
 --[[@@@
 ```lua
 F.table_compose(t1, t2)
-t1:table_compose(t2)
 ```
 > Relate the keys of one map to the values of the other, by using the values of the former as keys for lookups in the latter.
 @@@]]
@@ -3706,9 +3474,8 @@ function F.table_compose(t1, t2)
         local v1 = t1[v2]
         t[k2] = v1
     end
-    return setmetatable(t, mt)
+    return t
 end
-mt.__index.table_compose = F.table_compose
 
 --[[@@@
 ```lua
@@ -3726,7 +3493,6 @@ F.Nil = Nil
 --[[@@@
 ```lua
 F.patch(t1, t2)
-t1:patch(t2)
 ```
 > returns a copy of `t1` where some fields are replaced by values from `t2`.
 Keys not found in `t2` are not modified.
@@ -3754,11 +3520,10 @@ local function F_patch(t1, t2)
             t[k] = v2
         end
     end
-    return setmetatable(t, mt)
+    return t
 end
 
 F.patch = F_patch
-mt.__index.patch = F_patch
 
 end
 
@@ -3769,7 +3534,6 @@ end
 --[[@@@
 ```lua
 F.sort(xs, [comp_lt])
-xs:sort([comp_lt])
 ```
 > Sorts xs from lowest to highest, according to the optional comp_lt function.
 @@@]]
@@ -3777,45 +3541,39 @@ xs:sort([comp_lt])
 function F.sort(xs, comp_lt)
     local ys = t_move(xs, 1, #xs, 1, {})
     t_sort(ys, comp_lt)
-    return setmetatable(ys, mt)
+    return ys
 end
-mt.__index.sort = F.sort
 
 --[[@@@
 ```lua
-F.sort_on(f, xs, [comp_lt])
-xs:sort_on(f, [comp_lt])
+F.sort_on(xs, f, [comp_lt])
 ```
 > Sorts a list by comparing the results of a key function applied to each element, according to the optional comp_lt function.
 @@@]]
 
 do
 
-local function F_sort_on(f, xs, comp_lt)
+local function F_sort_on(xs, f, comp_lt)
     comp_lt = comp_lt or F_op_lt
     local ys = t_create(#xs)
     for i = 1, #xs do ys[i] = {f(xs[i]), xs[i]} end
     t_sort(ys, function(a, b) return comp_lt(a[1], b[1]) end)
     local zs = t_create(#xs)
     for i = 1, #ys do zs[i] = ys[i][2] end
-    return setmetatable(zs, mt)
+    return zs
 end
 F.sort_on = F_sort_on
-mt.__index.sort_on = function(xs, f, comp_lt) return F_sort_on(f, xs, comp_lt) end
 
 end
 
 --[[@@@
 ```lua
-F.insert(x, xs, [comp_lt])
-xs:insert(x, [comp_lt])
+F.insert(xs, x, [comp_lt])
 ```
 > Inserts the element into the list at the first position where it is less than or equal to the next element, according to the optional comp_lt function.
 @@@]]
 
-do
-
-local function F_insert(x, xs, comp_lt)
+function F.insert(xs, x, comp_lt)
     comp_lt = comp_lt or F_op_lt
     local ys = t_create(#xs+1)
     local i = 1
@@ -3823,11 +3581,7 @@ local function F_insert(x, xs, comp_lt)
     t_move(xs, 1, i-1, 1, ys)
     ys[#ys+1] = x
     t_move(xs, i, #xs, #ys+1, ys)
-    return setmetatable(ys, mt)
-end
-F.insert = F_insert
-mt.__index.insert = function(xs, x, comp_lt) return F_insert(x, xs, comp_lt) end
-
+    return ys
 end
 
 --[[------------------------------------------------------------------------@@@
@@ -3837,7 +3591,6 @@ end
 --[[@@@
 ```lua
 F.subsequences(xs)
-xs:subsequences()
 ```
 > Returns the list of all subsequences of the argument.
 @@@]]
@@ -3845,20 +3598,18 @@ xs:subsequences()
 do
 
 local function F_subsequences(xs)
-    if F_null(xs) then return setmetatable({{}}, mt) end
+    if F_null(xs) then return {{}} end
     local inits = F_subsequences(F_init(xs))
     local last = F_last(xs)
-    return inits .. F_map(function(seq) return F_concat{seq, {last}} end, inits)
+    return F_concat { inits, F_map(inits, function(seq) return F_concat{seq, {last}} end) }
 end
 F.subsequences = F_subsequences
-mt.__index.subsequences = F_subsequences
 
 end
 
 --[[@@@
 ```lua
 F.permutations(xs)
-xs:permutations()
 ```
 > Returns the list of all permutations of the argument.
 @@@]]
@@ -3884,10 +3635,9 @@ F_permutations = function(xs)
         end
     end
     permute(1)
-    return setmetatable(perms, mt)
+    return perms
 end
 F.permutations = F_permutations
-mt.__index.permutations = F_permutations
 
 --[[------------------------------------------------------------------------@@@
 ## Functions on strings
@@ -3902,7 +3652,7 @@ s:chars(i, j)
 @@@]]
 
 s_chars = function(s, i, j)
-    return F_map(s_char, s_bytes(s, i, j))
+    return F_map(s_bytes(s, i, j), s_char)
 end
 string.chars = s_chars
 
@@ -3915,7 +3665,7 @@ s:bytes(i, j)
 @@@]]
 
 s_bytes = function(s, i, j)
-    return setmetatable({s_byte(s, i or 1, j or -1)}, mt)
+    return {s_byte(s, i or 1, j or -1)}
 end
 string.bytes = s_bytes
 
@@ -4054,7 +3804,7 @@ local function s_subsequences(s)
     if s=="" then return {""} end
     local inits = s_subsequences(s_init(s))
     local last = s_last(s)
-    return inits .. F_map(function(seq) return seq..last end, inits)
+    return F_concat { inits, F_map(inits, function(seq) return seq..last end) }
 end
 string.subsequences = s_subsequences
 
@@ -4067,7 +3817,7 @@ s:permutations()
 @@@]]
 
 function string.permutations(s)
-    return F_map(t_concat, F_permutations(s_chars(s)))
+    return F_map(F_permutations(s_chars(s)), t_concat)
 end
 
 --[[@@@
@@ -4131,7 +3881,7 @@ s:drop_while(p)
 @@@]]
 
 function string.drop_while(s, p)
-    return t_concat(F_drop_while(p, s_chars(s)))
+    return t_concat(F_drop_while(s_chars(s), p))
 end
 
 --[[@@@
@@ -4143,7 +3893,7 @@ s:drop_while_end(p)
 @@@]]
 
 function string.drop_while_end(s, p)
-    return t_concat(F_drop_while_end(p, s_chars(s)))
+    return t_concat(F_drop_while_end(s_chars(s), p))
 end
 
 --[[@@@
@@ -4187,7 +3937,7 @@ function string.inits(s)
     for i = 0, #s do
         ss[#ss+1] = s_sub(s, 1, i)
     end
-    return setmetatable(ss, mt)
+    return ss
 end
 
 --[[@@@
@@ -4203,7 +3953,7 @@ function string.tails(s)
     for i = 1, #s+1 do
         ss[#ss+1] = s_sub(s, i)
     end
-    return setmetatable(ss, mt)
+    return ss
 end
 
 --[[@@@
@@ -4289,11 +4039,11 @@ s:matches(pattern, [init])
 
 function string.matches(s, pattern, init)
     local iterator = s_gmatch(s, pattern, init)
-    local ms = setmetatable({}, mt)
+    local ms = {}
     while true do
         local xs = {iterator()}
         if #xs == 0 then return ms end
-        ms[#ms+1] = #xs==1 and xs[1] or setmetatable(xs, mt)
+        ms[#ms+1] = #xs==1 and xs[1] or xs
     end
 end
 
@@ -4322,7 +4072,7 @@ s_split = function(s, sep, maxsplit, plain)
         end
         t_insert(items, s_sub(s, init))
     end
-    return setmetatable(items, mt)
+    return items
 end
 string.split = s_split
 
@@ -4337,7 +4087,7 @@ s:lines()
 function string.lines(s)
     local lines = s_split(s, '\r?\n\r?')
     if lines[#lines] == "" and s_match(s, '\r?\n\r?$') then t_remove(lines) end
-    return setmetatable(lines, mt)
+    return lines
 end
 
 --[[@@@
@@ -4352,7 +4102,7 @@ function string.words(s)
     local words = s_split(s, '%s+')
     if words[1] == "" and s_match(s, '^%s+') then t_remove(words, 1) end
     if words[#words] == "" and s_match(s, '%s+$') then t_remove(words) end
-    return setmetatable(words, mt)
+    return words
 end
 
 --[[@@@
@@ -4371,7 +4121,6 @@ function F.unlines(xs)
     end
     return t_concat(s)
 end
-mt.__index.unlines = F.unlines
 
 --[[@@@
 ```lua
@@ -4384,7 +4133,6 @@ xs:unwords()
 function F.unwords(xs)
     return t_concat(xs, " ")
 end
-mt.__index.unwords = F.unwords
 
 --[[@@@
 ```lua
@@ -4490,7 +4238,7 @@ local function split_identifier(...)
         for w in s_gmatch(name, "%w+") do words[#words+1] = w end
     end
     F_foreach(F_flatten{...}, add_word)
-    return setmetatable(words, mt)
+    return words
 end
 
 --[[@@@
@@ -4521,46 +4269,40 @@ s:dotted_upper_snake_case()             -- e.g.: HELLO.WORLD
 @@@]]
 
 function string.lower_snake_case(...)
-    return t_concat(F_map(s_lower, split_identifier(...)), "_")
+    return t_concat(F_map(split_identifier(...), s_lower), "_")
 end
 
 function string.upper_snake_case(...)
-    return t_concat(F_map(s_upper, split_identifier(...)), "_")
+    return t_concat(F_map(split_identifier(...), s_upper), "_")
 end
 
 function string.lower_camel_case(...)
-    return (s_gsub(t_concat(F_map(s_cap, split_identifier(...))), "^%w", s_lower))
+    return (s_gsub(t_concat(F_map(split_identifier(...), s_cap)), "^%w", s_lower))
 end
 
 function string.upper_camel_case(...)
-    return t_concat(F_map(s_cap, split_identifier(...)))
+    return t_concat(F_map(split_identifier(...), s_cap))
 end
 
 function string.dotted_lower_snake_case(...)
-    return t_concat(F_map(s_lower, split_identifier(...)), ".")
+    return t_concat(F_map(split_identifier(...), s_lower), ".")
 end
 
 function string.dotted_upper_snake_case(...)
-    return t_concat(F_map(s_upper, split_identifier(...)), ".")
+    return t_concat(F_map(split_identifier(...), s_upper), ".")
 end
 
 F.lower_snake_case = string.lower_snake_case
-mt.__index.lower_snake_case = string.lower_snake_case
 
 F.upper_snake_case = string.upper_snake_case
-mt.__index.upper_snake_case = string.upper_snake_case
 
 F.lower_camel_case = string.lower_camel_case
-mt.__index.lower_camel_case = string.lower_camel_case
 
 F.upper_camel_case = string.upper_camel_case
-mt.__index.upper_camel_case = string.upper_camel_case
 
 F.dotted_lower_snake_case = string.dotted_lower_snake_case
-mt.__index.dotted_lower_snake_case = string.dotted_lower_snake_case
 
 F.dotted_upper_snake_case = string.dotted_upper_snake_case
-mt.__index.dotted_upper_snake_case = string.dotted_upper_snake_case
 
 --[[------------------------------------------------------------------------@@@
 ## String evaluation
@@ -4661,7 +4403,6 @@ function F.choose(xs, prng)
         return require "crypt".choose(xs)
     end
 end
-mt.__index.choose = F.choose
 
 --[[@@@
 ```lua
@@ -4680,7 +4421,6 @@ function F.shuffle(xs, prng)
         return require "crypt".shuffle(xs)
     end
 end
-mt.__index.shuffle = F.shuffle
 
 --[[------------------------------------------------------------------------@@@
 ## Schema-based table validation
@@ -4783,7 +4523,7 @@ function F.validate(schema, input, options)
             for _, vi in pairs(vs) do
                 if v == vi then return end
             end
-            errs[#errs+1] = ("%s: shall be %s"):format(path, F.str(F.map(q, vs), ", ", " or "))
+            errs[#errs+1] = ("%s: shall be %s"):format(path, F.str(F.map(vs, q), ", ", " or "))
             return
         end
 
@@ -4839,12 +4579,6 @@ end
 -- module
 -------------------------------------------------------------------------------
 
-local reg = debug.getregistry()
-reg.luax_F_mt = mt
-
 return setmetatable(F, {
-    __call = function(_, t)
-        if type(t) == "table" then return setmetatable(t, mt) end
-        return t
-    end,
+    __call = function(_, t) return wrap(t) end,
 })

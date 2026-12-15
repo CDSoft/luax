@@ -56,7 +56,7 @@ if not has_sys then
     if not target then
         io.stderr:write("ERROR: Unknown architecture\n",
             "Please report the bug with this information:\n",
-            "    config  = "..package.config:lines():head().."\n",
+            "    config  = "..package.config:lines()[1].."\n",
             "    kernel  = "..tostring(kernel).."\n",
             "    machine = "..tostring(machine).."\n",
             ">> https://codeberg.org/cdsoft/luax/issues <<\n"

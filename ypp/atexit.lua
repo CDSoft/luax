@@ -29,7 +29,7 @@ https://codeberg.org/cdsoft/luax
 
 local F = require "F"
 
-local _functions = F{}
+local _functions = {}
 
 return setmetatable({}, {
     __call = function(_, func)
@@ -39,8 +39,8 @@ return setmetatable({}, {
         run = function(_)
             while #_functions > 0 do
                 local fs = _functions
-                _functions = F{}
-                fs:foreach(F.call)
+                _functions = {}
+                F.foreach(fs, F.call)
             end
         end,
     },

@@ -57,13 +57,13 @@ build.ypp
 -- Sources
 -------------------------------------------------------------------------------
 
-local luax_lua_sources = F{ "luax/luax.lua" }
-local libluax_lua_sources = ls "luax/*.lua" : difference(luax_lua_sources)
+local luax_lua_sources = { "luax/luax.lua" }
+local libluax_lua_sources = F.difference(ls "luax/*.lua", luax_lua_sources)
 local libluax_ext_sources = ls "luax/ext/**.lua"
 
 local luax_c_sources = ls "luax/*.c"
-local lua_c_sources = ls "lua/*.c" : difference { "lua/lua.c" }
-local ext_c_sources = ls "luax/ext/**.c" : difference(F.flatten {
+local lua_c_sources = F.difference(ls "lua/*.c", { "lua/lua.c" })
+local ext_c_sources = F.difference(ls "luax/ext/**.c", F.flatten {
     ls "luax/ext/lzlib/inc/*.c",
     "luax/ext/limath/macros.c",
     "luax/ext/lqmath/macros.c",
@@ -77,12 +77,12 @@ local _luax_idx = -1
 local function new_luax(prog, deps)
     _luax_idx = _luax_idx + 1
     local luax = {}
-    deps = F.flatten{prog:words():last(), deps}:nub()
+    deps = F.nub(F.flatten { F.last(prog:words()), deps })
     local target_names = F.flatten {
         "native", "lua", "luax", "pandoc",
-        targets : map(function(target) return target.name end),
+        F.map(targets, function(target) return target.name end),
     }
-    target_names : foreach(function(target_name)
+    F.foreach(target_names, function(target_name)
         luax[target_name] = build.luax[target_name] : new("luax-".._luax_idx.."-"..target_name)
             : set "luax" { prog }
             : add "implicit_in" { deps }
@@ -162,7 +162,7 @@ local ldflags = {
     when(not args.d) "-s",
 }
 
-local loaders = F(targets) : map(function(target)
+local loaders = F.map(targets, function(target)
 
     local target_flags = {
         "-DLUAX_ARCH='\""..target.arch.."\"'",
@@ -191,6 +191,7 @@ local loaders = F(targets) : map(function(target)
             F{target_flags, lua_flags}
                 : flatten()
                 : map(function(s) return s:gsub("'", "") end)
+                : unwrap()
         }
     end
 
@@ -223,7 +224,7 @@ local loaders = F(targets) : map(function(target)
 
     return zigcc_luax:executable("$builddir/tmp/luax-loader-"..target.name..target.exe) {
         zigcc_luax:static_lib("$builddir/tmp"/target.name/"libluax.a") {
-            luax_c_sources : difference(
+            F.difference(luax_c_sources,
                 target.os == "windows" and {
                     -- Linux/MacOS only
                     "luax/linenoise-luax.c",
@@ -232,7 +233,7 @@ local loaders = F(targets) : map(function(target)
         },
         zigcc_lua:static_lib("$builddir/tmp"/target.name/"liblua.a") { lua_c_sources },
         zigcc_ext:static_lib("$builddir/tmp"/target.name/"libext.a") {
-            ext_c_sources : difference(
+            F.difference(ext_c_sources,
                 target.os == "windows" and {
                     -- Linux/MacOS only
                     "luax/ext/linenoise/linenoise.c",
@@ -275,7 +276,7 @@ luax = new_luax("$builddir/bin/luax")
 
 -- Compile and compress
 luaxz = new_luax("$builddir/bin/luax")
-targets : foreach(function(target)
+F.foreach(targets, function(target)
     luaxz[target.name] : add "flags" "-z"
 end)
 
@@ -314,7 +315,7 @@ function standalone_dir()
 end
 
 function cp_to(dest) return function(files)
-    return F.flatten{files} : map(function(file)
+    return F.map(F.flatten{files}, function(file)
         return build.cp(dest/file:basename()) { file }
     end)
 end end
@@ -359,11 +360,11 @@ local function build_standalone(target)
 end
 
 acc(release) {
-    targets : map(build_release),
+    F.map(targets, build_release),
     build_release "lua",
 }
 acc(standalone) {
-    targets : map(build_standalone),
+    F.map(targets, build_standalone),
     build_standalone "lua",
 }
 
@@ -373,7 +374,7 @@ acc(standalone) {
 
 if bang.output:dirname() == bang.input:dirname() then
     local function dirs(path)
-        return ls(path/"**.lua")
+        return F(ls(path/"**.lua"))
             : map(F.compose{F.prefix"    \"", F.suffix"\",", fs.dirname})
             : nub() : unlines() : rtrim() : gsub(",$", "")
     end
@@ -410,13 +411,15 @@ local ypp_k = build.ypp : new "ypp-k"
 
 local imported_test_sources = ls "luax/tests/luax-tests/to_be_imported-*.lua"
 local test_sources = {
-    ls "luax/tests/luax-tests/*.*"
+    F(ls "luax/tests/luax-tests/*.*")
         : filter(function(name) return name:ext() ~= ".in" end)
-        : difference(imported_test_sources),
-    ls "luax/tests/luax-tests/*.in"
+        : difference(imported_test_sources)
+        : unwrap(),
+    F(ls "luax/tests/luax-tests/*.in")
         : map(function(name)
             return ypp_k("$builddir/tests/luax"/name:basename():splitext()) { name }
-        end),
+        end)
+        : unwrap(),
 }
 local test_main = "luax/tests/luax-tests/main.lua"
 
@@ -431,7 +434,7 @@ local test_options = {
     "TESTDIR=$builddir/tests/luax",
 }
 
-local native_targets = targets
+local native_targets = F(targets)
     : filter(function(t)
         return t.os==sys.os
            and (  t.arch==sys.arch
@@ -439,6 +442,7 @@ local native_targets = targets
                )
        end)
     : map(function(t) return t.name end)
+    : unwrap()
 
 local _port = 8000
 local function new_httpd_port_range()
@@ -478,7 +482,7 @@ acc(test) {
         },
     },
 
-    ({"native"} .. native_targets) : mapi(function(i, target_name)
+    F.mapi(F.concat{{"native"}, native_targets}, function(i, target_name)
         local test_libc = ("-musl"):is_suffix_of(target_name) and "musl" or libc
         local test_arch =  target_name=="native" and sys.arch or target_name:split"-"[2]
         local test_name = target_name=="native" and sys.name or target_name
@@ -628,7 +632,7 @@ acc(doc) {
         build.figure.svg "luax/doc/luax-logo.svg"   {"luax/doc/luax-logo.lua", args={ 256,  256}},
     } or {},
 
-    ls "luax/doc/*.md.in" : map(function(src)
+    F.map(ls "luax/doc/*.md.in", function(src)
         return gfm((src:splitext())) { src }
     end),
     build.cp "luax/doc/README.md" "luax/doc/luax.md",

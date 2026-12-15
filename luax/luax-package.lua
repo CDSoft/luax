@@ -56,7 +56,7 @@ package.track(name, [path])     -- package.modpath[name] = path or name
 > add `name` to `package.modpath`.
 @@@]]
 
-package.modpath = F{}
+package.modpath = {}
 
 function package.track(name, path)
     package.modpath[name] = path or name

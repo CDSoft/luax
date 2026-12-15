@@ -35,7 +35,7 @@ local has = {}
 -------------------------------------------------------------------------------
 
 local minimal_pandoc_version = {3, 1, 12, 3}
-local pandoc_version = (sh"pandoc --version 2>/dev/null" or "0") : match"[%d%.]+" : split"%." : map(tonumber)
+local pandoc_version = F.map((sh"pandoc --version 2>/dev/null" or "0") : match"[%d%.]+" : split"%.", tonumber)
 
 has.pandoc = F.op.uge(pandoc_version, minimal_pandoc_version)
 

@@ -198,17 +198,18 @@ return flex.str(function(filename, opts)
             local start = lang and ("%s{.%s}"):format(fence, lang) or fence
             local stop = fence
             code = function(src)
-                src = src : lines()
+                src = F(src : lines())
                     : drop_while(string.null)
                     : drop_while_end(string.null)
+                    : unwrap()
                 if #src == 0 then return nil end
-                local block = F.unlines { start, src:unlines(), stop }
+                local block = F.unlines { start, F.unlines(src), stop }
                 return convert.if_required(block, {to = opts.from})
             end
         else
             code = F.const(nil)
         end
-        local output = F{}
+        local output = {}
         local i = 1
         while i <= #s do
             local i1, i2, doc = s:find(pattern, i)
@@ -220,7 +221,7 @@ return flex.str(function(filename, opts)
             output[#output+1] = ypp(doc)
             i = i2+1
         end
-        return output:unlines()
+        return F.unlines(output)
     end)
     content = convert.if_required(content, opts)
     return content

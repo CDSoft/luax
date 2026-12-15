@@ -67,9 +67,9 @@ if not has_fs then
     end
 
     function fs.dir(path)
-        if __PANDOC__ then return F(pandoc.system.list_directory(path)) end
-        if __WINDOWS__ then return safe_sh("dir /b", path) : lines() : sort() end
-        return safe_sh("ls", path) : lines() : sort()
+        if __PANDOC__ then return pandoc.system.list_directory(path) end
+        if __WINDOWS__ then return F.sort(safe_sh("dir /b", path) : lines()) end
+        return F.sort(safe_sh("ls", path) : lines())
     end
 
     fs.remove = os.remove
@@ -140,16 +140,16 @@ if not has_fs then
             local st = sh.read("LC_ALL=C", "stat", follow, "-r", name, "2>/dev/null")
             if not st then return nil, "cannot stat "..name end
             local _, mode_str
-            _, _, mode_str, _, _, _, _, size, atime, mtime, _, ctime, _, _, _ = st:words():unpack()
+            _, _, mode_str, _, _, _, _, size, atime, mtime, _, ctime, _, _, _ = F.unpack(st:words())
             mode = tonumber(mode_str, 8)
         else
             local st = sh.read("LC_ALL=C", "stat", follow, "-c '%s;%Y;%X;%W;%f'", name, "2>/dev/null")
             if not st then return nil, "cannot stat "..name end
             local mode_str
-            size, mtime, atime, ctime, mode_str = st:trim():split ";":unpack()
+            size, mtime, atime, ctime, mode_str = F.unpack(st:trim():split ";")
             mode = tonumber(mode_str, 16)
         end
-        return F{
+        return {
             name = name,
             size = tonumber(size),
             mtime = tonumber(mtime),
@@ -188,11 +188,11 @@ if not has_fs then
         if __MACOS__ then
             local st = sh.read("LC_ALL=C", "stat", "-L", "-r", name, "2>/dev/null")
             if not st then return nil, "cannot stat "..name end
-            dev, ino = st:words():unpack()
+            dev, ino = F.unpack(st:words())
         else
             local st = sh.read("LC_ALL=C", "stat", "-L", "-c '%d;%i'", name, "2>/dev/null")
             if not st then return nil, "cannot stat "..name end
-            dev, ino = st:trim():split ";":unpack()
+            dev, ino = F.unpack(st:trim():split ";")
         end
         return F{
             ino = tonumber(ino),
@@ -307,24 +307,28 @@ if not has_fs then
             else
                 files = sh("dir /b", dir)
             end
-            return (files or "") : lines()
+            return F((files or "") : lines())
                 : map(clean_path)
                 : sort()
+                : unwrap()
         end
 
         local files
         if recursive then
-            files = (sh("find", path, ("-name %q"):format(pattern), "2>/dev/null") or "") : lines()
+            files = F((sh("find", path, ("-name %q"):format(pattern), "2>/dev/null") or "") : lines())
                 : filter(F.partial(F.op.ne, path))
+                : unwrap()
         elseif pattern then
             files = (sh("ls -d", path/pattern, "2>/dev/null") or "") : lines()
         else
-            files = (sh("ls", dir, "2>/dev/null") or "") : lines()
+            files = F((sh("ls", dir, "2>/dev/null") or "") : lines())
                 : map(F.partial(fs.join, dir))
+                : unwrap()
         end
-        return files
+        return F(files)
             : map(clean_path)
             : sort()
+            : unwrap()
     end
 
     function fs.is_file(name)
@@ -371,11 +375,11 @@ function fs.join(...)
         return (p : gsub("[/\\]+", fs.sep) : gsub("[/\\]+$", ""))
     end
     local function add_path(ps, p)
-        if p:match("^"..fs.sep) then return F{p} end
+        if p:match("^"..fs.sep) then return {p} end
         ps[#ps+1] = p
         return ps
     end
-    return clean_path(F.flatten{...}:fold(add_path, F{}):str(fs.sep))
+    return clean_path(F{...}:flatten():fold(add_path, {}):str(fs.sep))
 end
 
 --[[@@@
@@ -401,9 +405,8 @@ fs.findpath(name)
 
 function fs.findpath(name)
     local function exists_in(path) return fs.is_file(fs.join(path, name)) end
-    local path = os.getenv("PATH")
-        :split(fs.path_sep)
-        :find(exists_in)
+    local path = F(os.getenv("PATH") : split(fs.path_sep))
+        : find(exists_in)
     if path then return fs.join(path, name) end
     return nil, name..": not found in $PATH"
 end
@@ -420,7 +423,7 @@ function fs.rmdir(path)
         pandoc.system.remove_directory(path, true)
         return true
     end
-    fs.walk(path, {reverse=true}):foreach(fs.rm)
+    F(fs.walk(path, {reverse=true})) : foreach(fs.rm)
     return fs.rm(path)
 end
 

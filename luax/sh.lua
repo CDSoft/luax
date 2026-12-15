@@ -49,7 +49,7 @@ sh.run(...)
 @@@]]
 
 function sh.run(...)
-    local cmd = F.flatten{...}:unwords()
+    local cmd = F{...}:flatten():unwords()
     return os.execute(cmd)
 end
 
@@ -63,7 +63,7 @@ sh.read(...)
 @@@]]
 
 function sh.read(...)
-    local cmd = F.flatten{...}:unwords()
+    local cmd = F{...}:flatten():unwords()
     local p, popen_err = io.popen(cmd, "r")
     if not p then return p, popen_err end
     local out = p:read("a")
@@ -84,7 +84,7 @@ sh.write(...)(data)
 @@@]]
 
 function sh.write(...)
-    local cmd = F.flatten{...}:unwords()
+    local cmd = F{...}:flatten():unwords()
     return function(data)
         if type(data) ~= "string" then
             return nil, "bad argument #1 to 'write' (string expected, got "..type(data)..")"

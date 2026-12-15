@@ -23,12 +23,14 @@ For further information about luax you can visit
 https://codeberg.org/cdsoft/luax
 --]]
 
+local F = require "F"
+
 -------------------------------------------------------------------------------
 section "Releases"
 -------------------------------------------------------------------------------
 
 release = {
-    require "luax-targets" : map(function(target)
+    F.map(require "luax-targets", function(target)
         local archive_build, archive_dist = archive(target)
         return build.tar(archive_dist..".tar.xz") {
             base = archive_build:dirname(),

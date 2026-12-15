@@ -37,14 +37,13 @@ local unique_index = setmetatable({_=0}, {
 
 function tmp.clean(path)
     local n = 0
-    return fs.join(fs.splitpath(path)
-        : map(function(dir)
-            if dir == "$builddir" then
-                n = n + 1
-                return n <= 1 and dir or nil
-            end
-            return dir
-        end))
+    return fs.join(F.map(fs.splitpath(path), function(dir)
+        if dir == "$builddir" then
+            n = n + 1
+            return n <= 1 and dir or nil
+        end
+        return dir
+    end))
 end
 
 function tmp.index(root, ...)
@@ -59,12 +58,12 @@ end
 
 function tmp.short(root, ...)
     local root_components = fs.splitpath(root)
-    local path = fs.join(F.init{...})
-        : splitpath()
+    local path = F(fs.join(F.init{...}) : splitpath())
         : reverse()
         : nub()
         : reverse()
-        : filter(function(p) return F.not_elem(p, root_components) end)
+        : difference(root_components)
+        : unwrap()
     path[#path] = path[#path]..".tmp"
     local file = F.last{...} : splitext()
     return tmp.clean(fs.join(F.flatten { root, path, file }))

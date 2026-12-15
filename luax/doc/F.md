@@ -15,16 +15,28 @@ especially by these Haskell modules:
 This module provides functions for Lua tables that can represent both arrays (i.e. integral indices)
 and tables (i.e. any indice types).
 The `F` constructor adds methods to tables which may interfere with table fields that could have the same names.
-In this case, F also defines the `__call` metamethod that takes a method name
-and returns a function that actually calls the requested method.
-E.g.:
+
+## Wrappers and helper functions
+
+Previous versions of LuaX used metatables to add F metamethods to tables.
+This was error prone when tables had keys overriding F method names.
+
+From LuaX 12, all F functions are simple Lua functions that work on plain Lua tables.
+
+To keep similar chaining features it introduces some wrappers on top of Lua table.
+
+### Function pipelines
 
 ```lua
-t = F{foo = 12, mapk = 42} -- note that mapk is also a method of F tables
-
-t:mapk(func)    -- fails because mapk is a field of t
-t"mapk"(func)   -- works and is equivalent to F.mapk(func, t)
+F.pipe(x} {
+    { f1, a11, a12, ... },
+    { f2, a21, a22, ... },
+    ...
+    { fn, an1, an2, ... },
+}
 ```
+> Calls functions `f1` to `fn` starting with the value of `x`.
+> It returns `fn(...f2(f1(x, a11, a12, ...), a21, a22, ...), an1, an2, ...)`.
 
 ## Standard types, and related functions
 

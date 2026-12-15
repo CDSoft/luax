@@ -56,12 +56,12 @@ local function defer(x, ...)
     tag_id = tag_id + 1
     local tag = start_tag..tag_id..end_tag
     deferred_functions[tag] = callable(x) and F.partial(x, ...)
-                              or function() return F.flatten(x):map(tostring):unlines() end
+                              or function() return F(x):flatten():map(tostring):unlines() end
     return tag
 end
 
 local function replace(s)
-    return s : gsub(start_tag.."%d+"..end_tag, deferred_functions : mapt(F.call))
+    return s : gsub(start_tag.."%d+"..end_tag, F.mapt(deferred_functions, F.call))
 end
 
 return setmetatable({

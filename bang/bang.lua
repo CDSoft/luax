@@ -50,13 +50,13 @@ local package = require "luax-package"
 local function parse_args()
     local parser = require "argparse"()
         : name "bang"
-        : description(F.unlines {
+        : description(F{
             "BANG (Bang Automates Ninja Generation)",
             "",
             "Bang is a Ninja build file generator scriptable in LuaX.",
             "",
             "Arguments after \"--\" are given to the input script.",
-        } : rtrim())
+        } : unlines() : rtrim())
         : epilog "For more information, see https://codeberg.org/cdsoft/luax"
 
     parser : flag "-v"
@@ -86,14 +86,14 @@ local function parse_args()
         : description "Lua script (default: build.lua)"
         : args "0-1"
 
-    local bang_arg, script_arg = F.break_(F.partial(F.op.eq, "--"), arg)
+    local bang_arg, script_arg = F.break_(arg, F.partial(F.op.eq, "--"))
     local args = F.merge{
         { cli_args = arg },
         { input="build.lua", output="build.ninja" },
         parser:parse(bang_arg),
     }
 
-    _G.arg = script_arg : drop(1)
+    _G.arg = F.drop(script_arg, 1)
     _G.arg[0] = args.input
 
     return args

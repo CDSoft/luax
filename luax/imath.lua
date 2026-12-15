@@ -125,14 +125,14 @@ if not has_imath then
 
     local function int_tostring(n, base)
         base = base or 10
-        local s = F{}
+        local s = {} ---@type table|string
         local sign = n.s
         if base == 10 then
             local fmt = ("%%0%dd"):format(RADIX_LEN)
             for i = 1, #n do
                 s[#s+1] = fmt:format(n[i])
             end
-            s = concat(s:reverse())
+            s = concat(F.reverse(s))
             s = s:gsub("^[_0]+", "")
             if s == "" then s = "0" end
         else
@@ -142,7 +142,7 @@ if not has_imath then
                 absn, d = int_shortdiv(absn, base)
                 s[#s+1] = ("0123456789ABCDEF"):sub(d+1, d+1)
             end
-            s = concat(s:reverse())
+            s = concat(F.reverse(s))
             s = s:gsub("^0+", "")
             if s == "" then s = "0" end
         end

@@ -45,7 +45,7 @@ debug.locals(level)
 @@@]]
 
 function debug.locals(level)
-    local vars = F{}
+    local vars = {}
     if type(level) == "function" then
         local i = 1
         while true do

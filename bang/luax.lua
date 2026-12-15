@@ -43,7 +43,7 @@ local function split_hybrid_table(t)
     local function is_numeric_key(k)
         return math.type(k) == "integer"
     end
-    return F.table_partition_with_key(is_numeric_key, t)
+    return F.table_partition_with_key(t, is_numeric_key)
 end
 
 local rules = setmetatable({}, {
@@ -74,7 +74,7 @@ end
 
 local compiler_mt
 
-local compilers = F{}
+local compilers = {}
 
 local function new(compiler, name)
     if compilers[name] then
@@ -121,7 +121,7 @@ local M = {
     pandoc = pandoc,
     native = native,
 }
-targets : foreach(function(target)
+F(targets) : foreach(function(target)
     M[target.name] = native:new("luax-"..target.name) : set "target" (target.name) : set "exe_ext" (target.exe)
 end)
 

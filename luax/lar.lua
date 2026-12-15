@@ -92,7 +92,7 @@ lar.lar(lua_value, [opt])
 
 function lar.lar(lua_value, lar_opt)
     lar_opt = lar_opt or {}
-    local algo, level = (lar_opt.compress or "lzip"):split"%-":unpack()
+    local algo, level = F.unpack((lar_opt.compress or "lzip"):split"%-")
     local compress_opt = find_options(algo)
 
     local payload = cbor.encode(lua_value, {pairs=F.pairs})

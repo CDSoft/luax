@@ -29,8 +29,8 @@ local ident = require "ident"
 local clean = {}
 local mt = {__index={}}
 
-local directories_to_clean = F{}
-local directories_to_clean_more = F{}
+local directories_to_clean = {}
+local directories_to_clean_more = {}
 
 local builddir = "$builddir"
 
@@ -64,7 +64,7 @@ function mt.__index:gen()
 
         help "clean" "clean generated files"
 
-        local targets = directories_to_clean : map(function(dir)
+        local targets = F.map(directories_to_clean, function(dir)
             return build("clean-"..ident(dir)) {
                 ["$no_default"] = true,
                 description = {"CLEAN", dir},
@@ -85,7 +85,7 @@ function mt.__index:gen()
 
         help "mrproper" "clean generated files and more"
 
-        local targets = directories_to_clean_more : map(function(dir)
+        local targets = F.map(directories_to_clean_more, function(dir)
             return build("mrproper-"..ident(dir)) {
                 ["$no_default"] = true,
                 description = {"CLEAN", dir},

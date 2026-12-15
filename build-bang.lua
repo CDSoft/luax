@@ -71,11 +71,11 @@ local function build_standalone(target)
 end
 
 acc(release) {
-    targets : map(build_release),
+    F.map(targets, build_release),
     build_release "lua",
 }
 acc(standalone) {
-    targets : map(build_standalone),
+    F.map(targets, build_standalone),
     build_standalone "lua",
 }
 
@@ -135,11 +135,10 @@ rule "run_test-error-unknown_file" {
 
 acc(test) {
 
-    F{
+    F.map({
         { "$builddir/bin/bang",     "$builddir/tests/bang/luax" },
         { "$builddir/bin/bang.lua", "$builddir/tests/bang/lua"  },
-    }
-    : map(function(bang_test_dir)
+    }, function(bang_test_dir)
         local bang, test_dir = F.unpack(bang_test_dir)
         local interpreter = test_dir:basename()
         return {
@@ -161,8 +160,7 @@ acc(test) {
             },
 
             -- builddir
-            ls "bang/tests/test-builddir-*.lua"
-            : mapi(function(i, src)
+            F.mapi(ls "bang/tests/test-builddir-*.lua", function(i, src)
                 local ninja     = test_dir/src:basename():chext".ninja"
                 local diff_res  = test_dir/src:basename():chext".diff"
                 local ninja_ref = src:chext".ninja"
@@ -179,8 +177,7 @@ acc(test) {
             end),
 
             -- ninja_required_version
-            ls "bang/tests/test-future-version-*.lua"
-            : map(function(src)
+            F.map(ls "bang/tests/test-future-version-*.lua", function(src)
                 local ninja     = test_dir/src:basename():chext".ninja"
                 local diff_res  = test_dir/src:basename():chext".diff"
                 local ninja_ref = src:chext".ninja"
@@ -192,8 +189,7 @@ acc(test) {
             end),
 
             -- default targets
-            ls "bang/tests/test-default-*.lua"
-            : map(function(src)
+            F.map(ls "bang/tests/test-default-*.lua", function(src)
                 local ninja     = test_dir/src:basename():chext".ninja"
                 local diff_res  = test_dir/src:basename():chext".diff"
                 local ninja_ref = src:splitext().."-"..interpreter..".ninja"
@@ -205,8 +201,7 @@ acc(test) {
             end),
 
             -- errors
-            ls "bang/tests/test-err-*.lua"
-            : map(function(src)
+            F.map(ls "bang/tests/test-err-*.lua", function(src)
                 local ninja         = test_dir/src:basename():chext".ninja"
                 local ninja_missing = test_dir/src:basename():chext".ninja-missing"
                 local diff_res      = test_dir/src:basename():chext".diff"
@@ -224,8 +219,7 @@ acc(test) {
             end),
 
             -- unknown file
-            F{ "bang/tests/unknown_file.lua" }
-            : map(function(src)
+            F.map({ "bang/tests/unknown_file.lua" }, function(src)
                 local ninja         = test_dir/src:basename():chext".ninja"
                 local ninja_missing = test_dir/src:basename():chext".ninja-missing"
                 local diff_res      = test_dir/src:basename():chext".diff"
@@ -256,7 +250,7 @@ acc(doc) {
     has.figure and {
         build.figure.svg "bang/doc/bang-banner.svg" {"luax/doc/luax-logo.lua", args={1024, 192, "--name Bang"}},
     } or {},
-    ls "bang/doc/*.md.in" : map(function(src)
+    F.map(ls "bang/doc/*.md.in", function(src)
         return gfm((src:splitext())) { src }
     end),
 }

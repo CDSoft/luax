@@ -76,11 +76,11 @@ local function build_standalone(target)
 end
 
 acc(release) {
-    targets : map(build_release),
+    F.map(targets, build_release),
     build_release "lua",
 }
 acc(standalone) {
-    targets : map(build_standalone),
+    F.map(targets, build_standalone),
     build_standalone "lua",
 }
 
@@ -89,11 +89,11 @@ acc(standalone) {
 -------------------------------------------------------------------------------
 
 acc(test) {
-    F.flatten {
+    F.map(F.flatten {
         "ypp",
         "ypp.lua",
         has.pandoc and "ypp-pandoc.lua" or {},
-    } : map(function(ypp)
+    }, function(ypp)
         return build("$builddir/tests/ypp"/ypp/"test.md") { "ypp/tests/test.md",
             description = "ypp $out",
             command = {
@@ -130,12 +130,12 @@ acc(test) {
                 -- This is for test purpose only. In normal usage, meta files are internal files, not output files.
                 "$builddir/tests/ypp"/ypp/"ypp_images/hello.svg.meta",
             },
-            validations = F{
+            validations = F.map({
                 { "$builddir/tests/ypp"/ypp/"test.md", "ypp/tests"/ypp/"test-ref.md" },
                 { "$builddir/tests/ypp"/ypp/"test.md.d", "ypp/tests"/ypp/"test-ref.d" },
                 { "$builddir/tests/ypp"/ypp/"test-file.txt", "ypp/tests"/ypp/"test-file.txt" },
                 { "$builddir/tests/ypp"/ypp/"ypp_images/hello.svg.meta", "ypp/tests"/ypp/"hello.svg.meta" },
-            } : map(function(files)
+            }, function(files)
                 return build(files[1]..".diff") { "diff", files }
             end),
         }
@@ -155,10 +155,10 @@ acc(test) {
         implicit_out = {
             "$builddir/tests/ypp/test123-no-separator.md.d",
         },
-        validations = F{
+        validations = F.map({
             { "$builddir/tests/ypp/test123-no-separator.md", "ypp/tests/test123-no-separator-ref.md" },
             { "$builddir/tests/ypp/test123-no-separator.md.d", "ypp/tests/test123-no-separator-ref.d" },
-        } : map(function(files)
+        }, function(files)
             return build(files[1]..".diff") { "diff", files }
         end),
     },
@@ -178,10 +178,10 @@ acc(test) {
         implicit_out = {
             "$builddir/tests/ypp/test123-separator.md.d",
         },
-        validations = F{
+        validations = F.map({
             { "$builddir/tests/ypp/test123-separator.md", "ypp/tests/test123-separator-ref.md" },
             { "$builddir/tests/ypp/test123-separator.md.d", "ypp/tests/test123-separator-ref.d" },
-        } : map(function(files)
+        }, function(files)
             return build(files[1]..".diff") { "diff", files }
         end),
     },
@@ -199,9 +199,9 @@ acc(test) {
         implicit_in = {
             "$builddir/bin/ypp",
         },
-        validations = F{
+        validations = F.map({
             { "$builddir/tests/ypp/test-error.err", "ypp/tests/test-error-ref.err" },
-        } : map(function(files)
+        }, function(files)
             return build(files[1]..".diff") { "diff", files }
         end),
     },
@@ -220,9 +220,9 @@ acc(test) {
         implicit_in = {
             "$builddir/bin/ypp",
         },
-        validations = F{
+        validations = F.map({
             { "$builddir/tests/ypp/test-error-color.err", "ypp/tests/test-error-color-ref.err" },
-        } : map(function(files)
+        }, function(files)
             return build(files[1]..".diff") { "diff", files }
         end),
     },
@@ -238,9 +238,9 @@ acc(test) {
         implicit_in = {
             "$builddir/bin/ypp",
         },
-        validations = F{
+        validations = F.map({
             { "$builddir/tests/ypp/test-syntax-error.err", "ypp/tests/test-syntax-error-ref.err" },
-        } : map(function(files)
+        }, function(files)
             return build(files[1]..".diff") { "diff", files }
         end),
     },
@@ -257,9 +257,9 @@ acc(test) {
         implicit_in = {
             "$builddir/bin/ypp",
         },
-        validations = F{
+        validations = F.map({
             { "$builddir/tests/ypp/test-syntax-error-color.err", "ypp/tests/test-syntax-error-color-ref.err" },
-        } : map(function(files)
+        }, function(files)
             return build(files[1]..".diff") { "diff", files }
         end),
     },
@@ -273,7 +273,7 @@ acc(doc) {
     has.figure and {
         build.figure.svg "ypp/doc/ypp-banner.svg" {"luax/doc/luax-logo.lua", args={1024, 192, "--name ypp"}},
     } or {},
-    ls "ypp/doc/*.md.in" : map(function(src)
+    F.map(ls "ypp/doc/*.md.in", function(src)
         return gfm((src:splitext())) { src }
     end),
 }

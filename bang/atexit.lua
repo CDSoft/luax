@@ -23,7 +23,7 @@
 
 local F = require "F"
 
-local registered_functions = F{}
+local registered_functions = {}
 
 return setmetatable({}, {
     __call = function(_, f)
@@ -32,10 +32,10 @@ return setmetatable({}, {
     end,
     __index = {
         run = function()
-            while not registered_functions:null() do
+            while not F.null(registered_functions) do
                 local funcs = registered_functions
-                registered_functions = F{}
-                funcs:foreach(F.call)
+                registered_functions = {}
+                F.foreach(funcs, F.call)
             end
         end,
     },

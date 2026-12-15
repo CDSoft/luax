@@ -34,7 +34,7 @@ function file_mt.__call(self, ...)
 end
 
 function file_mt.__index:close()
-    local new_content = flatten(self.chunks):str()
+    local new_content = F.str(flatten(self.chunks))
     local old_content = fs.read(self.name)
     if old_content == new_content then
         return -- keep the old file untouched
@@ -43,7 +43,7 @@ function file_mt.__index:close()
     fs.write(self.name, new_content)
 end
 
-local open_files = F{}
+local open_files = {}
 
 local function file(name)
     name = vars%name
@@ -59,7 +59,7 @@ return setmetatable({}, {
     __call = function(_, name) return file(name) end,
     __index = {
         flush = function()
-            open_files:foreacht(function(f) f:close() end)
+            F.foreacht(open_files, function(f) f:close() end)
         end,
     },
 })

@@ -32,7 +32,7 @@ local default_options = {
     ext = "",
 }
 
-local builder_keys = F.keys(default_options) .. { "name", "output_prefix" }
+local builder_keys = F.concat { F.keys(default_options), { "name", "output_prefix" } }
 
 local function set_ext(name, ext)
     if (vars%name):lower():has_suffix(ext:lower()) then return name end
@@ -43,7 +43,7 @@ local function split_hybrid_table(t)
     local function is_numeric_key(k)
         return math.type(k) == "integer"
     end
-    return F.table_partition_with_key(is_numeric_key, t)
+    return F.table_partition_with_key(t, is_numeric_key)
 end
 
 local rules = setmetatable({}, {
@@ -132,7 +132,7 @@ local function ypp_var(name)
 end
 
 local function ypp_vars(t)
-    return F.mapk2a(function(k, v) return ("-e '%s=%q'"):format(k, v) end, t)
+    return F.mapk2a(t, function(k, v) return ("-e '%s=%q'"):format(k, v) end)
 end
 
 local pandoc = new(default_options, "pandoc")

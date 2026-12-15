@@ -44,14 +44,14 @@ local function pipe(rules)
         local implicit_out = input_vars.implicit_out
         input_vars.implicit_in = nil
         input_vars.implicit_out = nil
-        local rule_names = F.map(function(r)
+        local rule_names = F.map(rules, function(r)
             return type(r)=="table" and r:rule() or r
-        end, rules)
-        local current_names = F.range(1, #rules):scan(function(name, _)
+        end)
+        local current_names = F.scan(F.range(1, #rules), function(name, _)
             local prefix, ext = name:splitext()
             return ext == ".in" and prefix or name
-        end, input_list:head())
-        local tmpfiles = F.range(1, #rules-1):map(function(i)
+        end, input_list[1])
+        local tmpfiles = F.map(F.range(1, #rules-1), function(i)
             local ext = rule_names[i]:ext()
             if ext == "" then ext = current_names[i+1]:ext() end
             return tmp(builddir, output, output:basename():splitext().."-"..tostring(i))..ext

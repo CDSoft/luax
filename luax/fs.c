@@ -37,7 +37,6 @@ local fs = require "fs"
 #include "fs.h"
 
 #include "luaconf.h"
-#include "F.h"
 #include "luax-push.h"
 #include "strbuf.h"
 
@@ -135,7 +134,6 @@ static int fs_dir(lua_State *L)
             lua_rawseti(L, -2, ++n);
         }
         closedir(dir);
-        set_F_metatable(L);
         return 1;
     } else {
         return luax_push_errno(L, path);
@@ -329,7 +327,6 @@ static int fs_ls(lua_State *L)
         lua_pushvalue(L, -2);               /* stack: list table.sort list */
         lua_call(L, 1, 0);                  /* stack: list */
     }
-    set_F_metatable(L);
     return 1;
 }
 
@@ -387,7 +384,6 @@ static int fs_glob(lua_State *L)
     } while (FindNextFile(h, &file) != 0);
     FindClose(h);
 
-    set_F_metatable(L);
     return 1;
 }
 
@@ -412,7 +408,6 @@ static int fs_glob(lua_State *L)
             lua_rawseti(L, -2, i);
         }
         globfree(&globres);
-        set_F_metatable(L);
         return 1;
     } else {
         return luax_push_errno(L, pattern);
@@ -662,7 +657,6 @@ static int get_stat(lua_State *L, int (*stat_func)(const char *restrict, struct 
         set_boolean(L, "aR", buf.st_mode & (S_IRUSR|S_IRGRP|S_IROTH));
         set_boolean(L, "aW", buf.st_mode & (S_IWUSR|S_IWGRP|S_IWOTH));
         set_boolean(L, "aX", buf.st_mode & (S_IXUSR|S_IXGRP|S_IXOTH));
-        set_F_metatable(L);
         return 1;
     } else {
         return luax_push_errno(L, path);

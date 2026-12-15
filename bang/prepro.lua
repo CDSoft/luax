@@ -38,7 +38,7 @@ end
 function prepro_mt.__call(self, ...)
     local dir = self.dir or "$builddir"
     local pp = self.pp or build.ypp
-    return F.flatten{...} : map(function(src)
+    return F.map(F.flatten{...}, function(src)
         local out = tmp.clean(dir/src:gsub("%.in$", ""))
         return pp(out) { src }
     end)
