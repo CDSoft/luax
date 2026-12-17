@@ -164,6 +164,7 @@ local F_map, F_from_set
 local F_foreach
 local F_filterk
 local F_flatten
+local F_str
 local F_zip
 local F_minimum
 local F_permutations
@@ -418,6 +419,8 @@ F.op.len(a)                 -- #a
 F.op.concat = function(a, b) return a..b end
 F.op.len = function(a) return #a end
 
+local op_len = F.op.len
+
 --[[------------------------------------------------------------------------@@@
 ### Basic data types
 @@@]]
@@ -510,8 +513,11 @@ xs:nth(n)
 > Extract the n-th component of a list.
 @@@]]
 
-function F.nth(n, xs) return xs[n] end
-function mt.__index:nth(n) return F.nth(n, self) end
+do
+local function nth(n, xs) return xs[n] end
+F.nth = nth
+mt.__index.nth = function(xs, n) return nth(n, xs) end
+end
 
 --[[------------------------------------------------------------------------@@@
 ### Basic type classes
@@ -1142,6 +1148,8 @@ F.show(x, [opt])
 >   - `opt.indent`: number of spaces use to indent tables (`nil` for a single line output)
 @@@]]
 
+local F_show
+
 do
 
 local default_show_options = {
@@ -1158,7 +1166,7 @@ local keywords = {
     ["return"]=true,    ["then"]=true,      ["true"]=true,      ["until"]=true,     ["while"]=true,
 }
 
-function F.show(x, opt)
+F_show = function(x, opt)
 
     opt = F_merge{default_show_options, opt}
     local opt_indent = opt.indent
@@ -1239,7 +1247,8 @@ function F.show(x, opt)
     return t_concat(tokens)
 
 end
-mt.__index.show = F.show
+F.show = F_show
+mt.__index.show = F_show
 
 end
 
@@ -1355,7 +1364,7 @@ xs1 .. xs2
 @@@]]
 
 F_concat = function(xss)
-    local ys = t_create(F_map(F.op.len, xss):sum())
+    local ys = t_create(F_map(op_len, xss):sum())
     for i = 1, #xss do
         local xs = xss[i]
         t_move(xs, 1, #xs, #ys+1, ys)
@@ -1416,7 +1425,7 @@ ss:str([separator, [last_separator]])
 > concatenates strings (separated with an optional separator) and returns a string.
 @@@]=]
 
-function F.str(ss, sep, last_sep)
+F_str = function(ss, sep, last_sep)
     if last_sep then
         if #ss <= 1 then return ss[1] or "" end
         return t_concat({t_concat(ss, sep, 1, #ss-1), ss[#ss]}, last_sep)
@@ -1424,6 +1433,7 @@ function F.str(ss, sep, last_sep)
         return t_concat(ss, sep)
     end
 end
+F.str = F_str
 mt.__index.str = F.str
 
 --[[@@@
@@ -3322,7 +3332,7 @@ xss:cross([f])
 
 local function F_cross(xss, f)
     f = f or function(...) return setmetatable({...}, mt) end
-    local ts = t_create(F_map(F.op.len, xss):product())
+    local ts = t_create(F_map(op_len, xss):product())
     local function rec(i, t)
         if i <= #xss then
             local xs = xss[i]
@@ -4774,7 +4784,7 @@ function F.validate(schema, input, options)
         end
 
         if type(t) == "table" and t[1] == "option" then
-            t = F.tail(t)
+            t = F_tail(t)
             if #t == 1 then t = t[1] end ---@diagnostic disable-line: need-check-nil
         end
 
@@ -4806,23 +4816,23 @@ function F.validate(schema, input, options)
 
         -- check enumerations
         if t[1] == "enum" then
-            local vs = F.tail(t)
+            local vs = F_tail(t)
             for _, vi in pairs(vs) do
                 if v == vi then return end
             end
-            errs[#errs+1] = ("%s: shall be %s"):format(path, F.str(F.map(q, vs), ", ", " or "))
+            errs[#errs+1] = ("%s: shall be %s"):format(path, F_str(F_map(q, vs), ", ", " or "))
             return
         end
 
         -- check unions
         if t[1] == "union" then
-            local ts = F.tail(t)
+            local ts = F_tail(t)
             for _, ti in pairs(ts) do
                 local l_errs = {}
                 walk(ti, v, path, l_errs)
                 if #l_errs == 0 then return end
             end
-            errs[#errs+1] = ("%s: shall be %s"):format(path, F.show(ts))
+            errs[#errs+1] = ("%s: shall be %s"):format(path, F_show(ts))
             return
         end
 
@@ -4844,13 +4854,13 @@ function F.validate(schema, input, options)
             return
         end
         if strict then
-            for ki in F.pairs(v) do
+            for ki in F_pairs(v) do
                 if rawget(t, ki) == nil then
                     errs[#errs+1] = ("%s: unexpected field"):format(mkpath(path, ki))
                 end
             end
         end
-        for ki, ti in F.pairs(t) do
+        for ki, ti in F_pairs(t) do
             walk(ti, rawget(v, ki), mkpath(path, ki), errs)
         end
 
