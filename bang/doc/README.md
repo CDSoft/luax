@@ -364,7 +364,7 @@ end)
 #### Dynamic file creation
 
 The `file` function creates new files.
-It returns a callable object to add text to a file (note that the `write` method is deprecated).
+It returns a callable object to add text to a file.
 The file is actually written when bang exits successfully.
 
 ``` lua
