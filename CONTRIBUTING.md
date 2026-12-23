@@ -2,7 +2,7 @@
 
 ## Branches
 
-`master`
+`main`
 : stable versions
 
 `dev`
@@ -15,7 +15,7 @@
 ---
 config:
     gitGraph:
-        mainBranchName: 'master'
+        mainBranchName: 'main'
         showCommitLabel: false
 ---
 gitGraph
@@ -36,11 +36,11 @@ gitGraph
     checkout dev
     merge fix/y
     commit tag: "X.Y.Z"
-    checkout master
+    checkout main
     merge dev
 ```
 
-Feature/fix branches are merged on `dev`, `dev` is merged on `master` (stable versions).
+Feature/fix branches are merged on `dev`, `dev` is merged on `main` (stable versions).
 
 ## Commits
 
@@ -101,7 +101,7 @@ LuaX follows the Semantic Versioning paradigm.
 
 The version number is defined in `luax/luax-version.lua` (see [ref:luax-version]).
 
-The release commit on `dev` shall be tagged with the version number before merging to `master`.
+The release commit on `dev` shall be tagged with the version number before merging to `main`.
 
 ## Coding style
 
@@ -117,10 +117,10 @@ The C and Lua language servers are required:
 
 ## Release
 
-Before merging a release from `dev` into `master`:
+Before merging a release from `dev` into `main`:
 
 1. Update the version in `luax/luax-version.lua`.
 2. Run `ninja all` (it shall pass).
 3. Commit the changes.
 4. Tag the release commit with the version number.
-5. Merge the branch into `master`.
+5. Merge the branch into `main`.

@@ -571,7 +571,7 @@ case "$1" in
         i=0
         while [ -n "${MODS[$i]}" ]; do
             case "${MODS[$((i+1))]}" in
-                master|release|"") run $i ;;
+                main|master|release|"") run $i ;;
             esac
             i=$((i+2))
         done
