@@ -2,12 +2,13 @@
 # Cross references                                                  #
 #####################################################################
 
-# Not really a requirement check process, just an improved tagref.
+# Not really a requirement check process,
+# just a tagref-like cross-reference checker.
 
 [set.AllFiles]
 noun = "tag"
 path = "."
-ignore = [ ".build/**", ".cache/**", ".git/**", ".github/**", "tmp/**" ]
+ignore = [ ".*/**", "tmp/**" ]
 
 [relation.XRef]
 verb = "ref"
