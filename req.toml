@@ -5,12 +5,10 @@
 # Not really a requirement check process,
 # just a tagref-like cross-reference checker.
 
-[set.AllFiles]
-noun = "tag"
+[set.tag]
 path = "."
 ignore = [ ".*/**", "tmp/**" ]
 
-[relation.XRef]
-verb = "ref"
-up = "AllFiles"
-down = "AllFiles"
+[relation.ref]
+up = "tag"
+down = "tag"
