@@ -40,7 +40,7 @@ MODS=(
     serpent     master          # https://github.com/pkulchenko/serpent
     cbor        ""              # https://code.zash.se/lua-cbor/
     linenoise   master          # https://github.com/antirez/linenoise
-    dkjson      2.11            # http://dkolf.de/dkjson-lua/
+    dkjson      2.11            # https://dkolf.de/dkjson-lua/
     toml        1.0.1           # https://github.com/FourierTransformer/tinytoml
     yaml        master          # https://github.com/zepinglee/lua-tinyyaml
     luasocket   3.1.0           # https://lunarmodules.github.io/luasocket/index.html#download
