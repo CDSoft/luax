@@ -42,8 +42,10 @@
 
 static const char magic[] = "LuaX";
 
+_Static_assert((sizeof(magic)-1)%sizeof(uint32_t) == 0, "magic size must be a multiple of 32 bits");
+
 struct t_header {
-    uint8_t magic[4];
+    uint8_t magic[sizeof(magic)-1];
     uint32_t size;
     uint32_t hash;
 };

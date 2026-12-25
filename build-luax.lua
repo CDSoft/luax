@@ -155,6 +155,7 @@ local luax_cflags = build.compile_flags {
     "-Wno-declaration-after-statement",
     "-Wno-unsafe-buffer-usage",
     "-Wno-pre-c2x-compat",
+    "-Wno-pre-c11-compat",
 }
 
 local ldflags = {

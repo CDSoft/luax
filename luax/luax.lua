@@ -634,6 +634,7 @@ local function cmd_compile()
     local char = string.char
 
     local magic = "LuaX"
+    assert(#magic % 4 == 0, "magic size must be a multiple of 32 bits")
 
     local lua_interpreters = F{
         { name="luax",   add_luax_runtime=false },
@@ -1168,7 +1169,7 @@ local function cmd_compile()
             key = key,
         })
 
-        local header = string.pack("<c4I4", magic, #files.output)
+        local header = string.pack("<c"..#magic.."I4", magic, #files.output)
 
         local exe = {
             loader,
