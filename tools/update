@@ -30,15 +30,15 @@ TMP=$ROOT/.cache/update
 mkdir -p "$TMP"
 
 MODS=(
-    lua         5.5.1           # https://www.lua.org/ftp/
-    complex     102             # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/
-    imath       108             # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/
-    qmath       111             # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/
-    mathx       101             # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/
+    lua         5.5.1           # https://www.lua.org/ftp#source
+    complex     latest          # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua#lcomplex
+    imath       latest          # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua#limath
+    qmath       latest          # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua#lqmath
+    mathx       latest          # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua#lmathx
     lpeg        1.1.0           # https://www.inf.puc-rio.br/~roberto/lpeg/#download
     argparse    master          # https://github.com/luarocks/argparse
     serpent     master          # https://github.com/pkulchenko/serpent
-    cbor        ""              # https://code.zash.se/lua-cbor/
+    cbor        latest          # https://code.zash.se/lua-cbor/
     linenoise   master          # https://github.com/antirez/linenoise
     dkjson      2.11            # https://dkolf.de/dkjson-lua/
     toml        1.0.1           # https://github.com/FourierTransformer/tinytoml
@@ -113,29 +113,50 @@ update_lua-git()
     patch_lua "$LUA_VERSION"
 }
 
+latest_ar()
+{
+    local NAME="$1"
+    local VERSION="$2"
+    local URL=https://web.tecgraf.puc-rio.br/~lhf/ftp/lua
+    local AR="$TMP/ar.html"
+    local DAYS=1
+    case "$VERSION" in
+        latest)
+            if [[ ! -f "$AR" ]] || [[ $(find "$AR" -mtime +"$DAYS" -print -quit 2>/dev/null) ]]; then
+                curl -fLs "$URL" -o "$AR.tmp"
+                mv -f "$AR.tmp" "$AR"
+            fi
+            VERSION=$(grep "ar/$NAME.*\.tar\.gz" "$AR" | sed -E 's/.*-([0-9]+)\.tar\.gz.*/\1/')
+            ;;
+    esac
+    echo "$URL/ar/$NAME-$VERSION.tar.gz"
+}
+
 update_complex()
 {
-    local LCOMPLEX_VERSION="$1"
-    local LCOMPLEX_ARCHIVE="lcomplex-$LCOMPLEX_VERSION.tar.gz"
-    local LCOMPLEX_URL="https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/$LCOMPLEX_ARCHIVE"
+    local URL
+    local ARCHIVE
+    URL=$(latest_ar lcomplex "$1")
+    ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/lcomplex"
-    download "$LCOMPLEX_URL" "$TMP/$LCOMPLEX_ARCHIVE"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/lcomplex"
     mkdir -p "$ROOT/luax/ext/lcomplex" "$TMP/lcomplex"
-    tar -xaf "$TMP/$LCOMPLEX_ARCHIVE" -C "$TMP/lcomplex" --exclude=Makefile --exclude=test.lua --strip-components=1
+    tar -xaf "$TMP/$ARCHIVE" -C "$TMP/lcomplex" --exclude=Makefile --exclude=test.lua --strip-components=1
     cp "$TMP"/lcomplex/*.[ch] "$ROOT/luax/ext/lcomplex/"
 }
 
 update_imath()
 {
-    local LIMATH_VERSION="$1"
-    local LIMATH_ARCHIVE="limath-$LIMATH_VERSION.tar.gz"
-    local LIMATH_URL="https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/$LIMATH_ARCHIVE"
+    local URL
+    local ARCHIVE
+    URL=$(latest_ar limath "$1")
+    ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/limath"
-    download "$LIMATH_URL" "$TMP/$LIMATH_ARCHIVE"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/limath"
     mkdir -p "$ROOT/luax/ext/limath" "$TMP/limath"
-    tar -xaf "$TMP/$LIMATH_ARCHIVE" -C "$TMP/limath" --exclude=Makefile --exclude=test.lua --strip-components=1
+    tar -xaf "$TMP/$ARCHIVE" -C "$TMP/limath" --exclude=Makefile --exclude=test.lua --strip-components=1
     cp "$TMP"/limath/*.[ch] "$ROOT/luax/ext/limath/"
     cp "$TMP"/limath/src/*.[ch] "$ROOT/luax/ext/limath/"
     rm -f "$ROOT/luax/ext/limath/pi.c"
@@ -143,14 +164,15 @@ update_imath()
 
 update_qmath()
 {
-    local LQMATH_VERSION="$1"
-    local LQMATH_ARCHIVE="lqmath-$LQMATH_VERSION.tar.gz"
-    local LQMATH_URL="https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/$LQMATH_ARCHIVE"
+    local URL
+    local ARCHIVE
+    URL=$(latest_ar lqmath "$1")
+    ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/lqmath"
-    download "$LQMATH_URL" "$TMP/$LQMATH_ARCHIVE"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/lqmath"
     mkdir -p "$ROOT/luax/ext/lqmath" "$TMP/lqmath"
-    tar -xaf "$TMP/$LQMATH_ARCHIVE" -C "$TMP/lqmath" --exclude=Makefile --exclude=test.lua --strip-components=1
+    tar -xaf "$TMP/$ARCHIVE" -C "$TMP/lqmath" --exclude=Makefile --exclude=test.lua --strip-components=1
     cp "$TMP"/lqmath/*.[ch] "$ROOT/luax/ext/lqmath/"
     cp "$TMP"/lqmath/src/*.[ch] "$ROOT/luax/ext/lqmath/"
 
@@ -168,14 +190,15 @@ update_qmath()
 
 update_mathx()
 {
-    local LMATHX_VERSION="$1"
-    local LMATHX_ARCHIVE=lmathx-$LMATHX_VERSION.tar.gz
-    local LMATHX_URL="https://web.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/$LMATHX_ARCHIVE"
+    local URL
+    local ARCHIVE
+    URL=$(latest_ar lmathx "$1")
+    ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/mathx"
-    download "$LMATHX_URL" "$TMP/$LMATHX_ARCHIVE"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/mathx"
     mkdir -p "$ROOT/luax/ext/mathx" "$TMP/mathx"
-    tar -xaf "$TMP/$LMATHX_ARCHIVE" -C "$TMP/mathx" --exclude=Makefile --exclude=test.lua --strip-components=1
+    tar -xaf "$TMP/$ARCHIVE" -C "$TMP/mathx" --exclude=Makefile --exclude=test.lua --strip-components=1
     cp "$TMP"/mathx/*.[ch] "$ROOT/luax/ext/mathx/"
 }
 
@@ -571,7 +594,7 @@ case "$1" in
         i=0
         while [ -n "${MODS[$i]}" ]; do
             case "${MODS[$((i+1))]}" in
-                main|master|release|"") run $i ;;
+                main|master|release|latest) run $i ;;
             esac
             i=$((i+2))
         done
