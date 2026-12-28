@@ -33,7 +33,7 @@ static inline uint32_t rotr32(uint32_t x, size_t n) { return (x >> n) | (x << (3
 static inline uint64_t rotl64(uint64_t x, size_t n) { return (x << n) | (x >> (64 - n)); }
 static inline uint64_t rotr64(uint64_t x, size_t n) { return (x >> n) | (x << (64 - n)); }
 
-static inline uint32_t load_le32(uint8_t *p)
+static inline uint32_t load_le32(const uint8_t *p)
 {
     return (uint32_t)(p[0]) << (8*0)
          | (uint32_t)(p[1]) << (8*1)
