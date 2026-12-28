@@ -98,7 +98,7 @@ static char *get_exe(void)
 {
     char path[PATH_MAX];
     const ssize_t len = readlink("/proc/self/exe", path, sizeof(path) - 1);
-    check("readlink", len >= 0);
+    check("readlink", len >= 0 && len < PATH_MAX-1);
     path[len] = '\0';
     return strdup(path);
 }
