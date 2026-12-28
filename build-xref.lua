@@ -33,13 +33,9 @@ if has.req then
 
     acc(xref) {
         build "$builddir/xref.txt" {
-            command = "req -g -f -o $out || req -g -f",
-            implicit_in = {
-                "req.toml",
-                "compile", "test", "doc",
-                ls "build*.lua",
-                ls "tools/**"
-            },
+            command = "req -g -f -M $depfile -o $out || req -g -f",
+            depfile = "$builddir/d/$out.d",
+            implicit_in = { "doc" },
             pool = "console",
         }
     }

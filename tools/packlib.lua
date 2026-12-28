@@ -26,11 +26,9 @@ https://codeberg.org/cdsoft/luax
 local F = require "F"
 local fs = require "fs"
 local cbor = require "cbor"
-local crypt = require "crypt"
 local version = require "luax-version"
 
-local salt = tostring(version)
-local hash = F.compose { crypt.unhex, crypt.hash64 }
+require "crypt"
 
 local args = (function()
     local parser = require "argparse"() : name "packlib"
@@ -60,4 +58,6 @@ end
 
 local data = cbor.encode(lib, {pairs=F.pairs})
 
-assert(fs.write_bin(args.o, hash(salt..data), data))
+assert(fs.write_bin(args.o,
+    (tostring(version)..data):hash64():unhex(),  -- [tag:libluax_hash]
+    data))

@@ -745,9 +745,9 @@ local function cmd_compile()
     local luax_exe = find_exe(arg[0]):realpath()
     local prefix = luax_exe:dirname():dirname()
     local libluax_xyz = (function()
-        local salt = tostring(luax_version)
-        local hash = F.compose { crypt.unhex, crypt.hash64 }
-        local function check(data, origin)
+        local function check(data, origin) -- [ref:libluax_hash]
+            local hash = F.compose { crypt.unhex, crypt.hash64 }
+            local salt = tostring(luax_version)
             local signature, payload = data:split_at(#hash(""))
             if hash(salt..payload) ~= signature then print_error("%s: corrupted file", origin) end
             return payload
@@ -1169,13 +1169,14 @@ local function cmd_compile()
             key = key,
         })
 
+        -- [tag:payload_header]
         local header = string.pack("<c"..#magic.."I4", magic, #files.output)
 
         local exe = {
             loader,
             files.output,
             header,
-            header:hash32():unhex(),
+            header:hash32():unhex(), -- [tag:payload_hash]
         }
 
         if not fs.write_bin(current_output, exe) then

@@ -44,10 +44,11 @@ static const char magic[] = "LuaX";
 
 _Static_assert((sizeof(magic)-1)%sizeof(uint32_t) == 0, "magic size must be a multiple of 32 bits");
 
+/* [ref:payload_header] */
 struct t_header {
     uint8_t magic[sizeof(magic)-1];
     uint32_t size;
-    uint32_t hash;
+    uint32_t hash; /* [ref:payload_hash] */
 };
 
 struct t_payload {
@@ -108,6 +109,7 @@ static char *get_exe(void)
 
 static bool read_header(FILE *f, size_t offset, struct t_header *header)
 {
+    /* [ref:payload_header] */
     check("fseek", fseek(f, -(long)(offset + sizeof(struct t_header)), SEEK_END) == 0);
     check("fread", fread(header, sizeof(struct t_header), 1, f) == 1);
     if (memcmp(header->magic, magic, sizeof(header->magic)) != 0) { return false; }
@@ -115,7 +117,7 @@ static bool read_header(FILE *f, size_t offset, struct t_header *header)
     fnv1a_32_init(&hash);
     fnv1a_32_update(&hash, header, sizeof(struct t_header)-sizeof(header->hash));
     header->size = load_le32((uint8_t*)&header->size);
-    header->hash = load_be32((uint8_t*)&header->hash);
+    header->hash = load_be32((uint8_t*)&header->hash); /* [ref:payload_hash] */
     return memcmp(&hash, &header->hash, sizeof(hash)) == 0;
 }
 
