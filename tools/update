@@ -30,22 +30,23 @@ TMP=$ROOT/.cache/update
 mkdir -p "$TMP"
 
 MODS=(
-    lua         5.5.1           # https://www.lua.org/ftp#source
+    lua         latest          # https://www.lua.org/ftp#source
+    #lua-git     master          # https://github.com/lua/lua
     complex     latest          # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua#lcomplex
     imath       latest          # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua#limath
     qmath       latest          # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua#lqmath
     mathx       latest          # https://web.tecgraf.puc-rio.br/~lhf/ftp/lua#lmathx
-    lpeg        1.1.0           # https://www.inf.puc-rio.br/~roberto/lpeg/#download
+    lpeg        latest          # https://www.inf.puc-rio.br/~roberto/lpeg/#download
     argparse    master          # https://github.com/luarocks/argparse
     serpent     master          # https://github.com/pkulchenko/serpent
     cbor        latest          # https://code.zash.se/lua-cbor/
     linenoise   master          # https://github.com/antirez/linenoise
-    dkjson      2.11            # https://dkolf.de/dkjson-lua/
-    toml        1.0.1           # https://github.com/FourierTransformer/tinytoml
+    dkjson      latest          # https://dkolf.de/dkjson-lua/
+    toml        main            # https://github.com/FourierTransformer/tinytoml
     yaml        master          # https://github.com/zepinglee/lua-tinyyaml
-    luasocket   3.1.0           # https://lunarmodules.github.io/luasocket/index.html#download
+    luasocket   latest          # https://lunarmodules.github.io/luasocket/index.html#download
     lz4         release         # https://github.com/lz4/lz4
-    lzlib       1.16            # https://download.savannah.nongnu.org/releases/lzip/lzlib/
+    lzlib       latest          # https://download.savannah.nongnu.org/releases/lzip/lzlib/
 )
 
 found()
@@ -62,71 +63,82 @@ download()
         echo "ERROR: curl not found"
         exit 1
     fi
-    curl --insecure -L "$URL" -o "$OUTPUT" --progress-bar --fail
+    [ -f "$OUTPUT" ] || curl --insecure -L "$URL" -o "$OUTPUT" --progress-bar --fail
 }
 
-patch_lua()
+download_newer()
 {
-    case "$1" in
-        5.5.1-rc1)
-            # Fix Lua 5.5.1-rc1 undefined behaviours
-            sed -i -e 's/^  lua_State l;/  _Alignas(union { LUAI_MAXALIGN; }) lua_State l;/' "$ROOT/lua/lstate.h"
-            ;;
-    esac
+    local URL="$1"
+    local FILE="$2"
+    local DAYS=1
+    if [[ ! -f "$FILE" ]] || [[ $(find "$FILE" -mtime +"$DAYS" -print -quit 2>/dev/null) ]]; then
+        curl -fLs "$URL" -o "$FILE.tmp" && mv -f "$FILE.tmp" "$FILE"
+    fi
+}
+
+commit()
+{
+    local REPO="$1"
+    local VERSION="$2"
+    local COMMIT; COMMIT=$TMP/$(basename "$REPO").commit
+    local DAYS=1
+    if [[ ! -f "$COMMIT" ]] || [[ $(find "$COMMIT" -mtime +"$DAYS" -print -quit 2>/dev/null) ]]; then
+        git ls-remote "https://github.com/$REPO" "refs/heads/$VERSION" "refs/tags/$VERSION" | head -1 | cut -f1 | cut -c1-7 > "$COMMIT"
+    fi
+    cat "$COMMIT"
+}
+
+latest_lua()
+{
+    local URL="https://www.lua.org/ftp"
+    local INDEX="$TMP/lua.html"
+    download_newer "$URL" "$INDEX"
+    local VERSION
+    VERSION=$(grep "lua-[0-9.]*\.tar\.gz" "$INDEX" | sed -E 's/.*"lua-([0-9.]+)\.tar\.gz".*/\1/' | sort -V | tail -1)
+    echo "$URL/lua-$VERSION.tar.gz"
 }
 
 update_lua()
 {
-    local LUA_VERSION="$1"
-    local LUA_ARCHIVE="lua-$LUA_VERSION.tar.gz"
-    local LUA_URL
-    case $LUA_VERSION in
-        *-beta) LUA_URL="https://www.lua.org/work/$LUA_ARCHIVE" ;;
-        *-rc*)  LUA_URL="https://www.lua.org/work/$LUA_ARCHIVE" ;;
-        *)      LUA_URL="https://www.lua.org/ftp/$LUA_ARCHIVE" ;;
-    esac
+    local URL; URL=$(latest_lua)
+    local ARCHIVE; ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/lua"
-    download "$LUA_URL" "$TMP/$LUA_ARCHIVE"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/lua"
     mkdir -p "$ROOT/lua" "$TMP/lua"
-    tar -xaf "$TMP/$LUA_ARCHIVE" -C "$TMP/lua" --exclude=luac.c --strip-components=2 "lua-${LUA_VERSION%-*}/src"
+    tar -xaf "$TMP/$ARCHIVE" -C "$TMP/lua" --exclude=luac.c --strip-components=2 "$(basename "$ARCHIVE" .tar.gz)/src"
     cp "$TMP"/lua/*.[ch] "$ROOT/lua/"
-    patch_lua "$LUA_VERSION"
 }
 
 update_lua-git()
 {
-    local LUA_VERSION="$1"
-    local LUA_ARCHIVE="lua-$LUA_VERSION.zip"
-    local LUA_URL
-    case $LUA_VERSION in
-        master) LUA_URL="https://github.com/lua/lua/archive/refs/heads/$LUA_VERSION.zip" ;;
-        *)      LUA_URL="https://github.com/lua/lua/archive/refs/tags/$LUA_VERSION.zip" ;;
+    local VERSION="$1"
+    local COMMIT; COMMIT=$(commit "lua/lua" "$VERSION")
+    local ARCHIVE="lua-$VERSION-$COMMIT.zip"
+    local URL
+    case $VERSION in
+        master) URL="https://github.com/lua/lua/archive/refs/heads/$VERSION.zip" ;;
+        *)      URL="https://github.com/lua/lua/archive/refs/tags/$VERSION.zip" ;;
     esac
     rm -rf "$TMP/lua"
-    download "$LUA_URL" "$TMP/$LUA_ARCHIVE"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/lua"
     mkdir -p "$ROOT/lua" "$TMP/lua"
-    unzip "$TMP/$LUA_ARCHIVE" -d "$TMP/lua"
+    unzip "$TMP/$ARCHIVE" -d "$TMP/lua"
     cp "$TMP"/lua/*/l*.[ch] "$ROOT/lua/"
     rm "$ROOT"/lua/ltests.[ch]
-    patch_lua "$LUA_VERSION"
 }
 
-latest_ar()
+latest_lua_mod()
 {
     local NAME="$1"
     local VERSION="$2"
     local URL=https://web.tecgraf.puc-rio.br/~lhf/ftp/lua
-    local AR="$TMP/ar.html"
-    local DAYS=1
+    local INDEX="$TMP/lua-mod.html"
     case "$VERSION" in
         latest)
-            if [[ ! -f "$AR" ]] || [[ $(find "$AR" -mtime +"$DAYS" -print -quit 2>/dev/null) ]]; then
-                curl -fLs "$URL" -o "$AR.tmp"
-                mv -f "$AR.tmp" "$AR"
-            fi
-            VERSION=$(grep "ar/$NAME.*\.tar\.gz" "$AR" | sed -E 's/.*-([0-9]+)\.tar\.gz.*/\1/')
+            download_newer "$URL" "$INDEX"
+            VERSION=$(grep "ar/$NAME.*\.tar\.gz" "$INDEX" | sed -E 's/.*-([0-9]+)\.tar\.gz.*/\1/')
             ;;
     esac
     echo "$URL/ar/$NAME-$VERSION.tar.gz"
@@ -134,10 +146,8 @@ latest_ar()
 
 update_complex()
 {
-    local URL
-    local ARCHIVE
-    URL=$(latest_ar lcomplex "$1")
-    ARCHIVE=$(basename "$URL")
+    local URL; URL=$(latest_lua_mod lcomplex "$1")
+    local ARCHIVE; ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/lcomplex"
     download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/lcomplex"
@@ -148,10 +158,8 @@ update_complex()
 
 update_imath()
 {
-    local URL
-    local ARCHIVE
-    URL=$(latest_ar limath "$1")
-    ARCHIVE=$(basename "$URL")
+    local URL; URL=$(latest_lua_mod limath "$1")
+    local ARCHIVE; ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/limath"
     download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/limath"
@@ -164,10 +172,8 @@ update_imath()
 
 update_qmath()
 {
-    local URL
-    local ARCHIVE
-    URL=$(latest_ar lqmath "$1")
-    ARCHIVE=$(basename "$URL")
+    local URL; URL=$(latest_lua_mod lqmath "$1")
+    local ARCHIVE; ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/lqmath"
     download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/lqmath"
@@ -190,10 +196,8 @@ update_qmath()
 
 update_mathx()
 {
-    local URL
-    local ARCHIVE
-    URL=$(latest_ar lmathx "$1")
-    ARCHIVE=$(basename "$URL")
+    local URL; URL=$(latest_lua_mod lmathx "$1")
+    local ARCHIVE; ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/mathx"
     download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/mathx"
@@ -202,28 +206,38 @@ update_mathx()
     cp "$TMP"/mathx/*.[ch] "$ROOT/luax/ext/mathx/"
 }
 
+latest_lpeg()
+{
+    local URL="https://www.inf.puc-rio.br/~roberto/lpeg"
+    local INDEX="$TMP/lpeg.html"
+    download_newer "$URL" "$INDEX"
+    local VERSION
+    VERSION=$(grep 'lpeg-[0-9.]*\.tar\.gz' "$INDEX" | sed -E 's/.*lpeg-([0-9.]+)\.tar\.gz.*/\1/')
+    echo "$URL/lpeg-$VERSION.tar.gz"
+}
+
 update_lpeg()
 {
-    local LPEG_VERSION="$1"
-    local LPEG_ARCHIVE="lpeg-$LPEG_VERSION.tar.gz"
-    local LPEG_URL="https://www.inf.puc-rio.br/~roberto/lpeg/$LPEG_ARCHIVE"
+    local URL; URL=$(latest_lpeg)
+    local ARCHIVE; ARCHIVE=$(basename "$URL")
     rm -rf "$TMP/lpeg"
-    download "$LPEG_URL" "$TMP/$LPEG_ARCHIVE"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/lpeg"
     mkdir -p "$ROOT/luax/ext/lpeg" "$TMP/lpeg"
-    tar xaf "$TMP/$LPEG_ARCHIVE" -C "$TMP/lpeg" --exclude=HISTORY --exclude=*.gif --exclude=*.html --exclude=makefile --exclude=test.lua --strip-components=1
+    tar xaf "$TMP/$ARCHIVE" -C "$TMP/lpeg" --exclude=HISTORY --exclude=*.gif --exclude=*.html --exclude=makefile --exclude=test.lua --strip-components=1
     cp "$TMP"/lpeg/*.{c,h,lua} "$ROOT/luax/ext/lpeg/"
 }
 
 update_argparse()
 {
-    local ARGPARSE_VERSION="$1"
-    local ARGPARSE_ARCHIVE="argparse-$ARGPARSE_VERSION.zip"
-    local ARGPARSE_URL="https://github.com/luarocks/argparse/archive/refs/heads/$ARGPARSE_VERSION.zip"
-    rm -rf "$TMP"/argparse*
-    download "$ARGPARSE_URL" "$TMP/$ARGPARSE_ARCHIVE"
-    unzip -o "$TMP/$ARGPARSE_ARCHIVE" -d "$TMP"
-    cp "$TMP/argparse-$ARGPARSE_VERSION/src/argparse.lua" "$ROOT/luax/"
+    local VERSION="$1"
+    local COMMIT; COMMIT=$(commit luarocks/argparse "$VERSION")
+    local ARCHIVE="argparse-$VERSION-$COMMIT.zip"
+    local URL="https://github.com/luarocks/argparse/archive/refs/heads/$VERSION.zip"
+    rm -rf "$TMP/argparse-$VERSION"
+    download "$URL" "$TMP/$ARCHIVE"
+    unzip -o "$TMP/$ARCHIVE" -d "$TMP"
+    cp "$TMP/argparse-$VERSION/src/argparse.lua" "$ROOT/luax/"
     patch -p1 <<EOF
 diff --git a/luax/argparse.lua b/luax/argparse.lua
 index 858911e..e1391f2 100644
@@ -249,13 +263,14 @@ EOF
 
 update_serpent()
 {
-    local SERPENT_VERSION="$1"
-    local SERPENT_ARCHIVE="serpent-$SERPENT_VERSION.zip"
-    local SERPENT_URL="https://github.com/pkulchenko/serpent/archive/refs/heads/$SERPENT_VERSION.zip"
-    rm -rf "$TMP"/serpent*
-    download "$SERPENT_URL" "$TMP/$SERPENT_ARCHIVE"
-    unzip -o "$TMP/$SERPENT_ARCHIVE" -d "$TMP"
-    cp "$TMP/serpent-$SERPENT_VERSION/src/serpent.lua" "$ROOT/luax/"
+    local VERSION="$1"
+    local COMMIT; COMMIT=$(commit pkulchenko/serpent "$VERSION")
+    local ARCHIVE="serpent-$VERSION-$COMMIT.zip"
+    local URL="https://github.com/pkulchenko/serpent/archive/refs/heads/$VERSION.zip"
+    rm -rf "$TMP/serpent-$VERSION"
+    download "$URL" "$TMP/$ARCHIVE"
+    unzip -o "$TMP/$ARCHIVE" -d "$TMP"
+    cp "$TMP/serpent-$VERSION/src/serpent.lua" "$ROOT/luax/"
     sed -i -e 's/(loadstring or load)/load/g'                       \
            -e '/^ *if setfenv then setfenv(f, env) end *$/d'        \
            -e "s/'local'/'local', 'global'/"                        \
@@ -266,9 +281,9 @@ update_serpent()
 
 update_cbor()
 {
-    local CBOR_REPO="https://code.zash.se/lua-cbor/"
+    local REPO="https://code.zash.se/lua-cbor/"
     rm -rf "$TMP/lua-cbor"
-    hg clone $CBOR_REPO "$TMP/lua-cbor"
+    hg clone $REPO "$TMP/lua-cbor"
     cp "$TMP/lua-cbor"/cbor.lua "$ROOT/luax/"
     echo "--@LIB" >> "$ROOT/luax/cbor.lua"
     patch -p1 <<EOF
@@ -321,29 +336,39 @@ EOF
 
 update_linenoise()
 {
-    local LINENOISE_REPO="antirez/linenoise"
-    local LINENOISE_VERSION="$1"
-    local LINENOISE_ARCHIVE="linenoise-$LINENOISE_VERSION.zip"
-    local LINENOISE_URL="https://github.com/$LINENOISE_REPO/archive/refs/heads/$LINENOISE_VERSION.zip"
-    rm -rf "$TMP"/linenoise*
-    download "$LINENOISE_URL" "$TMP/$LINENOISE_ARCHIVE"
+    local REPO="antirez/linenoise"
+    local VERSION="$1"
+    local COMMIT; COMMIT=$(commit "$REPO" "$VERSION")
+    local ARCHIVE="linenoise-$VERSION-$COMMIT.zip"
+    local URL="https://github.com/$REPO/archive/refs/heads/$VERSION.zip"
+    rm -rf "$TMP/linenoise-$VERSION"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/linenoise"
     mkdir -p "$ROOT/luax/ext/linenoise"
-    unzip -o "$TMP/$LINENOISE_ARCHIVE" -d "$TMP"
-    cp "$TMP/linenoise-$LINENOISE_VERSION"/linenoise.[ch] "$ROOT/luax/ext/linenoise/"
+    unzip -o "$TMP/$ARCHIVE" -d "$TMP"
+    cp "$TMP/linenoise-$VERSION"/linenoise.[ch] "$ROOT/luax/ext/linenoise/"
     sed -i                                                              \
         -e 's/case ENTER:/case ENTER: case 10:/'                        \
         -e 's/TCSAFLUSH/TCSADRAIN/'                                     \
         "$ROOT/luax/ext/linenoise/linenoise.c"
 }
 
+latest_dkjson()
+{
+    local URL="https://dkolf.de/dkjson-lua"
+    local INDEX="$TMP/dkjson.html"
+    download_newer "$URL" "$INDEX"
+    local VERSION
+    VERSION=$(grep 'dkjson-[0-9.]*\.lua' "$INDEX" | head -1 | sed -E 's/.*(dkjson-[0-9.]+\.lua).*/\1/')
+    echo "$URL/$VERSION"
+}
+
 update_dkjson()
 {
-    local JSON_VERSION="$1"
-    local JSON_SCRIPT="dkjson-$JSON_VERSION.lua"
-    local JSON_URL="http://dkolf.de/dkjson-lua/$JSON_SCRIPT"
-    download "$JSON_URL" "$TMP/$JSON_SCRIPT"
-    cp "$TMP/$JSON_SCRIPT" "$ROOT/luax/json.lua"
+    local URL; URL=$(latest_dkjson)
+    local SCRIPT; SCRIPT=$(basename "$URL")
+    download "$URL" "$TMP/$SCRIPT"
+    cp "$TMP/$SCRIPT" "$ROOT/luax/json.lua"
     patch -p1 <<EOF
 diff --git a/luax/json.lua b/luax/json.lua
 index 7a86724..076f679 100644
@@ -363,14 +388,15 @@ EOF
 
 update_toml()
 {
-    local TOML_REPO=FourierTransformer/tinytoml
-    local TOML_VERSION="$1"
-    local TOML_ARCHIVE="toml-$TOML_VERSION.zip"
-    local TOML_URL="https://github.com/$TOML_REPO/archive/refs/tags/$TOML_VERSION.zip"
-    rm -rf "$TMP"/*toml*
-    download "$TOML_URL" "$TMP/$TOML_ARCHIVE"
-    unzip -o "$TMP/$TOML_ARCHIVE" -d "$TMP"
-    cp "$TMP/tinytoml-$TOML_VERSION/tinytoml.lua" "$ROOT/luax/toml.lua"
+    local REPO=FourierTransformer/tinytoml
+    local VERSION="$1"
+    local COMMIT; COMMIT=$(commit "$REPO" "$VERSION")
+    local ARCHIVE="tinytoml-$VERSION-$COMMIT.zip"
+    local URL="https://github.com/$REPO/archive/refs/heads/$VERSION.zip"
+    rm -rf "$TMP"/*toml-"$VERSION"
+    download "$URL" "$TMP/$ARCHIVE"
+    unzip -o "$TMP/$ARCHIVE" -d "$TMP"
+    cp "$TMP/tinytoml-$VERSION/tinytoml.lua" "$ROOT/luax/toml.lua"
     patch -p1 <<EOF
 diff --git a/luax/toml.lua b/luax/toml.lua
 index ef81455..b26e867 100644
@@ -419,14 +445,15 @@ EOF
 
 update_yaml()
 {
-    local YAML_REPO=zepinglee/lua-tinyyaml
-    local YAML_VERSION="$1"
-    local YAML_ARCHIVE="tinyyaml-$YAML_VERSION.zip"
-    local YAML_URL="https://github.com/$YAML_REPO/archive/refs/heads/$YAML_VERSION.zip"
-    rm -rf "$TMP"/*yaml*
-    download "$YAML_URL" "$TMP/$YAML_ARCHIVE"
-    unzip -o "$TMP/$YAML_ARCHIVE" -d "$TMP"
-    cp "$TMP/lua-tinyyaml-$YAML_VERSION/tinyyaml.lua" "$ROOT/luax/yaml.lua"
+    local REPO=zepinglee/lua-tinyyaml
+    local VERSION="$1"
+    local COMMIT; COMMIT=$(commit "$REPO" "$VERSION")
+    local ARCHIVE="tinyyaml-$VERSION-$COMMIT.zip"
+    local URL="https://github.com/$REPO/archive/refs/heads/$VERSION.zip"
+    rm -rf "$TMP"/*yaml-"$VERSION"
+    download "$URL" "$TMP/$ARCHIVE"
+    unzip -o "$TMP/$ARCHIVE" -d "$TMP"
+    cp "$TMP/lua-tinyyaml-$VERSION/tinyyaml.lua" "$ROOT/luax/yaml.lua"
     echo "--@LIB" >> "$ROOT/luax/yaml.lua"
     patch -p1 <<EOF
 diff --git a/luax/yaml.lua b/luax/yaml.lua
@@ -463,17 +490,27 @@ EOF
     rm -f "$ROOT/luax/yaml.lua.orig"
 }
 
+latest_luasocket()
+{
+    local URL="https://lunarmodules.github.io/luasocket/index.html"
+    local INDEX="$TMP/luasocket.html"
+    download_newer "$URL" "$INDEX"
+    local VERSION
+    VERSION=$(grep 'LuaSocket version [0-9.]* ' "$INDEX" | sed -E 's/.*version ([0-9.]+) .*/\1/')
+    echo "$VERSION"
+}
+
 update_luasocket()
 {
-    local LUASOCKET_VERSION="$1"
-    local LUASOCKET_ARCHIVE="luasocket-$LUASOCKET_VERSION.zip"
-    local LUASOCKET_URL="https://github.com/lunarmodules/luasocket/archive/refs/tags/v$LUASOCKET_VERSION.zip"
-    rm -rf "$TMP"/luasocket*
-    download "$LUASOCKET_URL" "$TMP/$LUASOCKET_ARCHIVE"
+    local VERSION; VERSION=$(latest_luasocket)
+    local ARCHIVE="luasocket-$VERSION.zip"
+    local URL="https://github.com/lunarmodules/luasocket/archive/refs/tags/v$VERSION.zip"
+    rm -rf "$TMP/luasocket-$VERSION"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/luasocket"
     mkdir -p "$ROOT/luax/ext/luasocket"
-    unzip -o "$TMP/$LUASOCKET_ARCHIVE" -d "$TMP"
-    cp "$TMP/luasocket-$LUASOCKET_VERSION"/src/*.{c,h,lua} "$ROOT/luax/ext/luasocket"
+    unzip -o "$TMP/$ARCHIVE" -d "$TMP"
+    cp "$TMP/luasocket-$VERSION"/src/*.{c,h,lua} "$ROOT/luax/ext/luasocket"
 
     echo "--@LIB=socket.ftp"     >> "$ROOT/luax/ext/luasocket/ftp.lua"
     echo "--@LIB=socket.headers" >> "$ROOT/luax/ext/luasocket/headers.lua"
@@ -512,39 +549,55 @@ EOF
 
 update_lz4()
 {
-    local LZ4_VERSION="$1"
-    local LZ4_ARCHIVE="lz4-$LZ4_VERSION.zip"
-    local LZ4_URL="https://github.com/lz4/lz4/archive/refs/heads/$LZ4_VERSION.zip"
-    rm -rf "$TMP"/lz4*
-    download "$LZ4_URL" "$TMP/$LZ4_ARCHIVE"
+    local REPO="lz4/lz4"
+    local VERSION="$1"
+    local COMMIT; COMMIT=$(commit "$REPO" "$VERSION")
+    local ARCHIVE="lz4-$VERSION-$COMMIT.zip"
+    local URL="https://github.com/lz4/lz4/archive/refs/heads/$VERSION.zip"
+    rm -rf "$TMP/lz4-$VERSION"
+    download "$URL" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/lz4"
     mkdir -p "$ROOT/luax/ext/lz4"
-    unzip -o "$TMP/$LZ4_ARCHIVE" -d "$TMP"
+    unzip -o "$TMP/$ARCHIVE" -d "$TMP"
     cp "$TMP/lz4-release"/lib/*.{c,h} "$ROOT/luax/ext/lz4"
+}
+
+latest_lzlib()
+{
+    local URL1="http://download.savannah.gnu.org/releases/lzip/lzlib"
+    local URL2="http://download-mirror.savannah.gnu.org/releases/lzip/lzlib"
+    local URL3="http://download-mirror.savannah.nongnu.org/releases/lzip/lzlib"
+    local INDEX="$TMP/lzlib.html"
+    download_newer "$URL1" "$INDEX" \
+        || download_newer "$URL2" "$INDEX" \
+        || download_newer "$URL3" "$INDEX"
+    local VERSION
+    VERSION=$(grep '"lzlib-[0-9.]*\.tar' "$INDEX" | sed -E 's/.*"lzlib-([0-9.]+)\.tar.*/\1/' | sort -V | tail -1)
+    echo "$VERSION"
 }
 
 update_lzlib()
 {
-    local LZLIB_VERSION="$1"
-    local LZLIB_ARCHIVE="lzlib-$LZLIB_VERSION.tar.gz"
-    local LZLIB_URL="http://download.savannah.gnu.org/releases/lzip/lzlib/$LZLIB_ARCHIVE"
-    local LZLIB_URL_1="http://download-mirror.savannah.gnu.org/releases/lzip/lzlib/$LZLIB_ARCHIVE"
-    local LZLIB_URL_2="http://download-mirror.savannah.nongnu.org/releases/lzip/lzlib/$LZLIB_ARCHIVE"
-    rm -rf "$TMP"/lzlib*
-    download "$LZLIB_URL" "$TMP/$LZLIB_ARCHIVE" \
-        || download "$LZLIB_URL_1" "$TMP/$LZLIB_ARCHIVE" \
-        || download "$LZLIB_URL_2" "$TMP/$LZLIB_ARCHIVE"
+    local VERSION; VERSION=$(latest_lzlib)
+    local ARCHIVE="lzlib-$VERSION.tar.gz"
+    local URL="http://download.savannah.gnu.org/releases/lzip/lzlib/$ARCHIVE"
+    local URL_1="http://download-mirror.savannah.gnu.org/releases/lzip/lzlib/$ARCHIVE"
+    local URL_2="http://download-mirror.savannah.nongnu.org/releases/lzip/lzlib/$ARCHIVE"
+    rm -rf "$TMP/lzlib-$VERSION"
+    download "$URL" "$TMP/$ARCHIVE" \
+        || download "$URL_1" "$TMP/$ARCHIVE" \
+        || download "$URL_2" "$TMP/$ARCHIVE"
     rm -rf "$ROOT/luax/ext/lzlib"
     mkdir -p "$ROOT/luax/ext/lzlib" "$ROOT/luax/ext/lzlib/inc"
-    tar -xzf "$TMP/$LZLIB_ARCHIVE" -C "$TMP"
+    tar -xzf "$TMP/$ARCHIVE" -C "$TMP"
 
-    cp "$TMP/lzlib-$LZLIB_VERSION"/lzlib.{c,h} "$ROOT/luax/ext/lzlib/"
-    cp "$TMP/lzlib-$LZLIB_VERSION"/lzip.h "$ROOT/luax/ext/lzlib/"
+    cp "$TMP/lzlib-$VERSION"/lzlib.{c,h} "$ROOT/luax/ext/lzlib/"
+    cp "$TMP/lzlib-$VERSION"/lzip.h "$ROOT/luax/ext/lzlib/"
 
-    cp "$TMP/lzlib-$LZLIB_VERSION"/cbuffer.c "$ROOT/luax/ext/lzlib/inc"
-    cp "$TMP/lzlib-$LZLIB_VERSION"/decoder.{c,h} "$ROOT/luax/ext/lzlib/inc"
-    cp "$TMP/lzlib-$LZLIB_VERSION"/encoder*.{c,h} "$ROOT/luax/ext/lzlib/inc"
-    cp "$TMP/lzlib-$LZLIB_VERSION"/fast_encoder.{c,h} "$ROOT/luax/ext/lzlib/inc"
+    cp "$TMP/lzlib-$VERSION"/cbuffer.c "$ROOT/luax/ext/lzlib/inc"
+    cp "$TMP/lzlib-$VERSION"/decoder.{c,h} "$ROOT/luax/ext/lzlib/inc"
+    cp "$TMP/lzlib-$VERSION"/encoder*.{c,h} "$ROOT/luax/ext/lzlib/inc"
+    cp "$TMP/lzlib-$VERSION"/fast_encoder.{c,h} "$ROOT/luax/ext/lzlib/inc"
 }
 
 title()
@@ -593,9 +646,7 @@ case "$1" in
     all)
         i=0
         while [ -n "${MODS[$i]}" ]; do
-            case "${MODS[$((i+1))]}" in
-                main|master|release|latest) run $i ;;
-            esac
+            run $i
             i=$((i+2))
         done
         ;;
