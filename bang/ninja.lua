@@ -34,8 +34,9 @@ local luax_version = require "luax-version"
 
 local tostring = tostring
 local type = type
-local rawget, rawset = rawget, rawset
+local rawget = rawget
 
+local trim = string.trim
 local words = string.words
 
 local clone = F.clone
@@ -108,7 +109,7 @@ function section(txt)
 end
 
 local function stringify(value)
-    return unwords(map(tostring, flatten{value}))
+    return trim(unwords(map(tostring, flatten{value})))
 end
 
 local builddir_token = { default_builddir }
@@ -160,7 +161,7 @@ function var(name)
         if name == "builddir" then
             builddir_token[1] = overridden_builddir or value
         else
-            emit(name.." = "..value.."\n")
+            emit(trim(name.." = "..value).."\n")
             vars[name] = value
             nbvars = nbvars + 1
         end
@@ -243,7 +244,7 @@ function rule(name)
         -- list of variables belonging to the rule definition
         foreach(rule_variables, function(varname)
             local value = rawget(opt, varname)
-            if value ~= nil then emit("  "..varname.." = "..stringify(value).."\n") end
+            if value ~= nil then emit("  "..trim(varname.." = "..stringify(value)).."\n") end
         end)
 
         -- list of variables belonging to the associated build statements
@@ -363,7 +364,7 @@ function build_mt.__call(_, outputs)
 
         foreachk(opt, function(varname, value)
             if is_build_special_bang_variable[varname] == nil then
-                emit("  "..varname.." = "..stringify(value).."\n")
+                emit("  "..trim(varname.." = "..stringify(value)).."\n")
             end
         end)
 
@@ -400,7 +401,7 @@ function pool(name)
         emit("pool "..name.."\n")
         foreach(pool_variables, function(varname)
             local value = rawget(opt, varname)
-            if value ~= nil then emit("  "..varname.." = "..stringify(value).."\n") end
+            if value ~= nil then emit("  "..trim(varname.." = "..stringify(value)).."\n") end
         end)
         local unknown_variables = difference(keys(opt), pool_variables)
         if #unknown_variables > 0 then
