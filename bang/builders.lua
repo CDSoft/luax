@@ -122,7 +122,7 @@ local cp = new(default_options, "cp")
 local ypp = new(default_options, "ypp")
     : set "cmd" "ypp"
     : set "args" "$in -o $out"
-    : set "flags" "--MF $depfile"
+    : set "flags" "-M $depfile"
     : set "depfile" "$builddir/d/$out.d"
 
 local function ypp_var(name)

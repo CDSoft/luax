@@ -102,7 +102,7 @@ acc(test) {
                 "export YPP_IMG=[$builddir/tests/ypp/]"..ypp.."/ypp_images;",
                 "$builddir/bin"/ypp,
                     "-t svg",
-                    "--MF $depfile",
+                    "-M $depfile",
                     "-p", "ypp/tests",
                     "-l", "test.lua",
                     "-l", "mod1",
@@ -144,7 +144,7 @@ acc(test) {
         description = "ypp $out",
         command = {
             "$builddir/bin/ypp",
-                "--MF $depfile",
+                "-M $depfile",
                 "$in",
                 "-o $out",
         },
@@ -166,7 +166,7 @@ acc(test) {
         description = "ypp $out",
         command = {
             "$builddir/bin/ypp",
-                "--MF $depfile",
+                "-M $depfile",
                 "$in",
                 "-o $out",
                 "-s",

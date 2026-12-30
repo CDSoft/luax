@@ -101,9 +101,9 @@ Ypp is now part of [LuaX].
 
 ```
 Usage: ypp [-h] [-v] [-a] [-l script] [-e statement] [-D definition]
-       [-p path] [-o file] [-t {svg,pdf,png}] [--MT target]
-       [--MF name] [--MD] [--img path] [--meta path] [-m char] [-s]
-       [-k] [<input>] ...
+       [-p path] [-o file] [-t {svg,pdf,png}] [--MT target] [-M name]
+       [--MD] [--img path] [--meta path] [-m char] [-s] [-k]
+       [<input>] ...
 
 ypp
 Yet a PreProcessor
@@ -122,7 +122,8 @@ Options:
    -o file               Redirect the output to 'file'
    -t {svg,pdf,png}      Set the default format of generated images
    --MT target           Add `target` to the target list (implies `--MD`)
-   --MF name             Set the dependency file name (implies `--MD`)
+   -M name               Set the dependency file name (implies `--MD`)
+   --MF name
    --MD                  Generate a dependency file
    --img path            Set the path for generated images
    --meta path           Set the path for generated meta image files
@@ -137,26 +138,26 @@ For more information, see https://codeberg.org/cdsoft/luax
 shall be explicitly launched with `luax` (e.g.: `luax ypp`). If `ypp` is not
 found, it is searched in the installation directory of `luax` or in `$PATH`.
 
-| Option                | Description                                                       |
-| --------------------- | ----------------------------------------------------------------- |
-| `-v`                  | Prints ypp version                                                |
-| `-a`                  | Forces message colorization even is not writing to a terminal     |
-| `-l module`           | Loads a module or an external Lua script with `require`, the module is stored in the global variable `module` |
-| `-l name=module`      | Loads a module or an external Lua script, the module is stored in the global variable `name` |
-| `-l _=module`         | Loads a module or an external Lua script, the module is not stored in a global variable |
-| `-e stat`             | Executes a Lua statement `stat` in the ypp Lua interpreter        |
-| `-D name=val`         | Defines a Lua variable (shortcut for `-e 'name="val"'`)           |
-| `p path`              | Adds a search path to `package.path`                              |
-| `-o file`             | Redirects the output to `file` instead of the standard output     |
-| `-t {svg,pdf,png}`    | Sets the default format of generated images                       |
-| `--MT target`         | Adds `target` to the target list (implies `--MD`)                 |
-| `--MF name`           | Sets the dependency file name (implies `--MD`)                    |
-| `--MD`                | Generates a dependency file                                       |
-| `--img path`          | Sets the path for generated images                                |
-| `--meta path`         | Sets the path for generated meta image files                      |
-| `-m char`             | Sets the default macro character (default: '@')                   |
-| `-s`                  | Separate files with a blank line                                  |
-| `-k`                  | Keep the input file layout (otherwise blank lines are removed)    |
+| Option                    | Description                                                       |
+| ------------------------- | ----------------------------------------------------------------- |
+| `-v`                      | Prints ypp version                                                |
+| `-a`                      | Forces message colorization even is not writing to a terminal     |
+| `-l module`               | Loads a module or an external Lua script with `require`, the module is stored in the global variable `module` |
+| `-l name=module`          | Loads a module or an external Lua script, the module is stored in the global variable `name` |
+| `-l _=module`             | Loads a module or an external Lua script, the module is not stored in a global variable |
+| `-e stat`                 | Executes a Lua statement `stat` in the ypp Lua interpreter        |
+| `-D name=val`             | Defines a Lua variable (shortcut for `-e 'name="val"'`)           |
+| `p path`                  | Adds a search path to `package.path`                              |
+| `-o file`                 | Redirects the output to `file` instead of the standard output     |
+| `-t {svg,pdf,png}`        | Sets the default format of generated images                       |
+| `--MT target`             | Adds `target` to the target list (implies `--MD`)                 |
+| `-M name`, `--MF name`    | Sets the dependency file name (implies `--MD`)                    |
+| `--MD`                    | Generates a dependency file                                       |
+| `--img path`              | Sets the path for generated images                                |
+| `--meta path`             | Sets the path for generated meta image files                      |
+| `-m char`                 | Sets the default macro character (default: '@')                   |
+| `-s`                      | Separate files with a blank line                                  |
+| `-k`                      | Keep the input file layout (otherwise blank lines are removed)    |
 
 ## Documentation
 

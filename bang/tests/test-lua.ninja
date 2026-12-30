@@ -155,7 +155,7 @@ rule C-ld
 
 rule ypp
   description = ypp $out
-  command = ypp --MF $depfile $in -o $out
+  command = ypp -M $depfile $in -o $out
   depfile = $builddir/d/$out.d
 
 build $builddir/conf.c: ypp conf.c.in
@@ -168,7 +168,7 @@ build $builddir/foo-0: C-ld $builddir/tmp/foo-0.tmp/src.o $builddir/tmp/foo-0.tm
 
 rule ypp-prepro
   description = ypp-prepro $out
-  command = ypp --MF $depfile -e 'X="x"' -e 'Y="y"' $in -o $out
+  command = ypp -M $depfile -e 'X="x"' -e 'Y="y"' $in -o $out
   depfile = $builddir/d/$out.d
 
 build $builddir/tmp/conf.c: ypp-prepro conf.c.in
@@ -757,7 +757,7 @@ build doc-c.pdf: pandoc $builddir/tmp/doc-c.pdf.tmp/doc-c-1.md
 
 rule myypp
   description = myypp $out
-  command = ypp --MF $depfile -e 'X="x"' -e 'Y="Hello, World!"' -e 'Z=42' -e 'TABLE=("{\"A complex table\", BAR={42}, FOO=\"foo\"}"):read()' $in -o $out
+  command = ypp -M $depfile -e 'X="x"' -e 'Y="Hello, World!"' -e 'Z=42' -e 'TABLE=("{\"A complex table\", BAR={42}, FOO=\"foo\"}"):read()' $in -o $out
   depfile = $builddir/d/$out.d
 
 build doc.md: myypp src/doc.md

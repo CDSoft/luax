@@ -328,7 +328,7 @@ end
 local function write_dep_file(args)
     if not (args.gendep or args.depfile or #args.targets>0) then return end
     local name = args.depfile or (args.output and fs.splitext(args.output)..".d")
-    if not name then ypp.error("the dependency file name is unknown, use --MF or -o") end
+    if not name then ypp.error("the dependency file name is unknown, use -M or -o") end
     local function mklist(...)
         return F{...}:flatten():nub()
             :filter(function(p) return p ~= "-" end)
@@ -404,7 +404,7 @@ local function parse_args()
         : argname "target"
         : count "*"
 
-    parser : option "--MF"
+    parser : option "-M --MF"
         : description "Set the dependency file name (implies `--MD`)"
         : target "depfile"
         : argname "name"
